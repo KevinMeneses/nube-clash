@@ -25,7 +25,7 @@ def problems(src=None):
     assigned = set(re.findall(r'(?<![\w#.])([A-Za-z_]\w*)\s*(?:[-+*/|&]?=)(?!=)', gfx))
     used_audio = set(re.findall(r'(?<![\w#])([A-Za-z_]\w*)', audio))
     # pedidos de la grafica al audio (banderas que el audio lee y borra) y lo que solo usa la grafica: permitidos
-    ok = {'req_capture', 'req_reset', 'req_stats', 'sel_t', 'sel_c', 'slider2', 'slider3'}
+    ok = {'req_capture', 'req_reset', 'req_stats', 'slider2', 'slider3'}
     out += [f"la gráfica escribe una variable del audio: {v}" for v in sorted(assigned - loc - ok) if v in used_audio and not v.startswith(('gfx_', 'mouse_'))]
     fn_audio = set(re.findall(r'function\s+(\w+)\(', audio))
     calls_gfx = set(re.findall(r'(?<![\w#])(\w+)\(', gfx))

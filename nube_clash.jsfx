@@ -5,8 +5,8 @@ desc:Nube Clash - choques de frecuencias: donde se pisa la mezcla (barro, dureza
 //version: 1.0.0
 
 slider1:0<0,1000000,1>-Sesion (la pone la accion Quien)
-slider2:0<0,6,1{Eladio + Myke,Eladio (Mbappe),Myke (Te imagino),Sean Paul (Like Glue),Nube baja (master X20),Capturada,Sin referencia}>Curva de referencia
-slider3:0<0,2,1{Calibrado,Estricto,Permisivo}>Exigencia
+slider2:0<0,6,1{Eladio + Myke,Eladio (Mbappe),Myke (Te imagino),Sean Paul (Like Glue),Nube baja (master X20),Capturada,Sin referencia}>-Curva de referencia
+slider3:0<0,2,1{Calibrado,Estricto,Permisivo}>-Exigencia
 slider4:0<0,1,1>-Reiniciar
 slider5:-70<-70,10,0.01>-Lectura: LUFS integrado
 slider6:0<-60,40,0.01>-Lectura: 30-60 Hz vs referencia
@@ -35,6 +35,8 @@ slider28:0<0,16,1>-Lectura: 250-500 Hz, pista principal
 slider29:0<0,100,0.01>-Lectura: 250-500 Hz, parte de esa pista (%)
 slider30:0<0,1000000,1>-Lectura: tramas analizadas
 slider31:0<0,1000000000,1>-Lectura: muestras analizadas
+slider32:0<0,16,1>-Interfaz: pista elegida (0 = todas)
+slider33:0<0,8,1>-Interfaz: choque marcado (0 = ninguno)
 
 in_pin:Pista 1 L
 in_pin:Pista 1 R
@@ -223,7 +225,6 @@ function reset_all()
   slider6 = slider7 = slider8 = slider9 = slider10 = slider11 = slider12 = slider13 = slider14 = slider15 = slider16 = 0;
 );
 reset_all();
-sel_t = sel_c = -1;
 
 // ---------------------------------------------------------------- nombres de las pistas (los manda la accion Quien por gmem)
 // gmem[0] = sesion, gmem[1] = pistas, gmem[2] = numero de envio; gmem[100 + t * 40] = r, g, b, largo, bytes del nombre
@@ -640,6 +641,9 @@ function f2x(f) ( GX + GW * log(clamp(f, 20, 20000) / 20) / log(1000); );
 function x2f(x) ( 20 * 1000 ^ clamp((x - GX) / GW, 0, 1); );
 function v2y(v) ( GY + GH * clamp((YMAX - v) / (YMAX - YMIN), 0, 1); );
 function c3lo(j) ( 20 * 2 ^ (2 * j / 6); );
+// dibujo suavizado a 1/3 de octava: promedio de potencia del sexto y sus dos vecinos (arr en dB)
+function smooth3(arr, b) local(a, c, s, k)
+( s = 0; k = 0; a = max(b - 1, 0); c = min(b + 1, N6 - 1); while (a <= c) ( s += 10 ^ (arr[a] / 10); k += 1; a += 1; ); 10 * log10(s / k + 0.000000000000000000000000000001); );
 function c3hi(j) ( 20 * 2 ^ ((2 * j + 2) / 6); );
 function lref() ( lu_i > -70 ? lu_i : -14; );
 function st_db(b) ( 10 * log10(STM6[b] * 16384 / srate + 0.000000000000000000000000000001) - lref(); );
@@ -669,7 +673,7 @@ function clash_tip(p) local(a, c, f, d, lo, hi, q, l)
   is_voz(c) && !is_voz(a) ? ( sprintf(#sug, "Nube Duck en %s con %s de sidechain (abre hueco a la voz)", 200 + a, 200 + c); ) :
   f < 120 ? ( sprintf(#sug, "Que el grave se turne: Nube Duck en %s con %s de sidechain", 200 + q, 200 + l); ) :
   abs(d) < 1.5 ? ( sprintf(#sug, "Igualadas: decide cual manda en %s y baja 2-3 dB a la otra (Nube EQ)", #fz); ) :
-  ( sprintf(#sug, "Nube EQ en %s: baja 2-3 dB en %s (o banda dinamica con %s de sidechain)", 200 + q, #fz, 200 + l); );
+  ( sprintf(#sug, "Nube EQ en %s: baja 2-3 dB en %s (o dinamica con %s de sidechain)", 200 + q, #fz, 200 + l); );
 );
 function hint_for(id)
 (
@@ -710,10 +714,12 @@ hover_id = hit_find(_mx0, _my0);
 _lb && !last_lb ? (
   hover_id == 31 ? menu_curve() : hover_id == 32 ? menu_ex() :
   hover_id == 40 ? req_capture = 1 : hover_id == 42 ? req_reset = 1 :
-  hover_id >= 60 && hover_id < 76 ? ( sel_t = sel_t == hover_id - 60 ? -1 : hover_id - 60; sel_c = -1; ) :
-  hover_id >= 100 && hover_id < 108 ? ( sel_c = sel_c == hover_id - 100 ? -1 : hover_id - 100; );
+  hover_id >= 60 && hover_id < 76 ? ( slider32 = sel_t == hover_id - 60 ? 0 : hover_id - 59; slider33 = 0; sliderchange(slider32); sliderchange(slider33); ) :
+  hover_id >= 100 && hover_id < 108 ? ( slider33 = sel_c == hover_id - 100 ? 0 : hover_id - 99; sliderchange(slider33); );
 );
 last_lb = _lb;
+// la seleccion vive en sliders ocultos (asi se guarda con el proyecto y las pruebas la leen)
+sel_t = slider32 - 1; sel_c = slider33 - 1;
 sel_t >= NT ? sel_t = -1; sel_c >= nclash ? sel_c = -1;
 
 // ======================================================================= dibujo
@@ -779,10 +785,10 @@ bands_ok && gref_ok() ? (
     _s = sev(_z);
     _s != 0 ? (
       _x0 = f2x(gband_lo(_z)); _x1 = f2x(gband_hi(_z));
-      _s > 0 ? st_rgb(_s, _z == 9 ? 0.10 : 0.13) : st_rgb(3, 0.07);
+      _s > 0 ? st_rgb(_s, _z == 9 ? 0.10 : 0.13) : st_rgb(3, 0.03);
       _z == 9 ? gfx_rect(_x0, GY + GH * 0.5, _x1 - _x0, GH * 0.5, 1) : gfx_rect(_x0, GY, _x1 - _x0, GH, 1);
       fnt(4); _s > 0 ? st_rgb(_s, 1) : st_rgb(3, 1);
-      sprintf(#s, "%s %+.1f", zone_tag(_z), BDEV[_z]); text_c(#s, _x0 - 30 * SC, _z == 9 ? GY + GH * 0.5 + 4 * SC : GY + 4 * SC, _x1 - _x0 + 60 * SC, 13 * SC);
+      sprintf(#s, "%s %+.1f", zone_tag(_z), BDEV[_z]); text_c(#s, _x0 - 30 * SC, _z == 9 ? GY + GH * 0.5 + 4 * SC : GY + 24 * SC, _x1 - _x0 + 60 * SC, 13 * SC);
     );
     _z += 1;
   );
@@ -805,7 +811,7 @@ NT > 0 && nfr > 0 ? (
     _on = (sel_t < 0 || sel_t == _t) && (_hc < 0 || CLR[_hc * 8] == _t || CLR[_hc * 8 + 1] == _t);
     _big = (_hc >= 0 && _on) || sel_t == _t;
     tcol(_t, _on ? 0.9 : 0.18); _b = 0; _pv = 0;
-    loop(N6, _v = LT6T[_t * N6 + _b]; _xx = f2x(20 * 2 ^ ((_b + 0.5) / 6));
+    loop(N6, _v = smooth3(LT6T + _t * N6, _b); _xx = f2x(20 * 2 ^ ((_b + 0.5) / 6));
       _v > YMIN - 30 ? ( _pv ? ( gfx_line(_px, v2y(_pvv), _xx, v2y(_v), 1); _big ? gfx_line(_px, v2y(_pvv) + 1, _xx, v2y(_v) + 1, 1); ); _pv = 1; _px = _xx; _pvv = _v; ) : _pv = 0;
       _b += 1; );
     _t += 1;
@@ -813,15 +819,16 @@ NT > 0 && nfr > 0 ? (
 );
 // mezcla: ultimos 1.5 s (blanco) y acumulado (celeste)
 nfr > 0 ? (
+  _b = 0; loop(N6, hitmem[1200 + _b] = st_db(_b); _b += 1; );
   gfx_set(1, 1, 1, 0.35); _b = 0; _pv = 0;
-  loop(N6, _v = st_db(_b); _xx = f2x(20 * 2 ^ ((_b + 0.5) / 6));
+  loop(N6, _v = smooth3(hitmem + 1200, _b); _xx = f2x(20 * 2 ^ ((_b + 0.5) / 6));
     _v > YMIN - 30 ? ( _pv ? gfx_line(_px, v2y(_pvv), _xx, v2y(_v), 1); _pv = 1; _px = _xx; _pvv = _v; ) : _pv = 0; _b += 1; );
   acc(NT > 0 && (_hc >= 0 || sel_t >= 0) ? 0.35 : 1); _b = 0; _pv = 0;
-  loop(N6, _v = LT6M[_b]; _xx = f2x(20 * 2 ^ ((_b + 0.5) / 6));
+  loop(N6, _v = smooth3(LT6M, _b); _xx = f2x(20 * 2 ^ ((_b + 0.5) / 6));
     _v > YMIN - 30 ? ( _pv ? ( gfx_line(_px, v2y(_pvv), _xx, v2y(_v), 1); gfx_line(_px, v2y(_pvv) + SC, _xx, v2y(_v) + SC, 1); ); _pv = 1; _px = _xx; _pvv = _v; ) : _pv = 0; _b += 1; );
   // resonancias
   _i = 0;
-  loop(nres, _p = RESR + _i * 8; _xx = f2x(_p[0]); _b = clamp(floor(6 * log(_p[0] / 20) / log(2)), 0, N6 - 1); _yy = v2y(LT6M[_b]) - 12 * SC;
+  loop(nres, _p = RESR + _i * 8; _xx = f2x(_p[0]); _b = clamp(floor(6 * log(_p[0] / 20) / log(2)), 0, N6 - 1); _yy = v2y(max(LT6M[_b], smooth3(LT6M, _b))) - 12 * SC;
     st_rgb(1, 1); gfx_triangle(_xx - 5 * SC, _yy - 6 * SC, _xx + 5 * SC, _yy - 6 * SC, _xx, _yy + 2 * SC);
     fnt(4); note_name(#s, _p[0]); text_c(#s, _xx - 20 * SC, _yy - 20 * SC, 40 * SC, 12 * SC); _i += 1; );
 ) : (
@@ -913,7 +920,7 @@ NT == 0 ? (
       sprintf(#w, "%s + %s   %s - %s   %d %% del tiempo", 200 + _a, 200 + _c, #f1, #f2, floor(_p[3] * 100 + 0.5));
       fnt(6); gfx_set(0.90, 0.92, 0.96, 1); text_lw(#w, _rx + 18 * SC, _ry, _rw - 18 * SC, 16 * SC);
       clash_tip(_p); fnt(2); gfx_set(0.62, 0.65, 0.72, 1);
-      abs(_p[4]) >= 0.5 ? ( sprintf(#w2, "%s %.1f dB debajo.  ", 200 + (_p[4] >= 0 ? _c : _a), abs(_p[4])); strcat(#w2, #sug); ) : strcpy(#w2, #sug);
+      abs(_p[4]) >= 1.5 ? ( sprintf(#w2, "%s %.1f dB debajo.  ", 200 + (_p[4] >= 0 ? _c : _a), abs(_p[4])); strcat(#w2, #sug); ) : strcpy(#w2, #sug);
       text_lw(#w2, _rx + 18 * SC, _ry + 16 * SC, _rw - 18 * SC, 14 * SC);
       hit_add(_rx - 4 * SC, _ry - 2 * SC, _rw + 8 * SC, 34 * SC, 100 + _i);
       _ry += 36 * SC;
@@ -944,11 +951,12 @@ hover_id == 50 && nfr > 0 ? (
     _a = 0; loop(NT, _c = _a + 1; loop(NT - 1 - _a, _fr = CLC[(_a * NTM + _c) * N3 + _j] / AUD[_j];
       _fr >= 0.2 && _cn < 4 ? ( hitmem[1160 + _cn * 3] = _a; hitmem[1161 + _cn * 3] = _c; hitmem[1162 + _cn * 3] = _fr; _cn += 1; ); _c += 1; ); _a += 1; );
   );
-  _tw = 260 * SC; _th = (2 + (_np - 2) + _cn + (_cn > 0)) * 15 * SC + 10 * SC;
+  _tw = 260 * SC; _th = (2 + (_np - 2) + (_np > 2) + _cn + (_cn > 0)) * 15 * SC + 10 * SC;
   _tx = _mx0 + 14 * SC; _tx + _tw > GX + GW ? _tx = _mx0 - 14 * SC - _tw; _ty = clamp(_my0 - _th * 0.5, GY, GY + GH - _th);
   gfx_set(0.05, 0.055, 0.07, 0.94); frect(_tx, _ty, _tw, _th, 5 * SC);
   _yy = _ty + 5 * SC; fnt(6); gfx_set(0.92, 0.93, 0.96, 1); text_l(#tt0, _tx + 8 * SC, _yy, 15 * SC); _yy += 15 * SC;
   fnt(2); acc(1); text_l(#tt1, _tx + 8 * SC, _yy, 15 * SC); _yy += 15 * SC;
+  _np > 2 ? ( fnt(4); gfx_set(0.55, 0.58, 0.65, 1); text_l("PISTAS (dB vs LA MEZCLA)", _tx + 8 * SC, _yy, 15 * SC); _yy += 15 * SC; fnt(2); );
   _i = 2; loop(_np - 2, _t = hitmem[1120 + _i]; tcol(_t, 1); gfx_rect(_tx + 8 * SC, _yy + 4 * SC, 8 * SC, 8 * SC, 1);
     gfx_set(0.85, 0.87, 0.92, 1); text_lw(200 + _t, _tx + 22 * SC, _yy, 170 * SC, 15 * SC);
     sprintf(#t2, "%+.1f dB", hitmem[1140 + _i]); text_r(#t2, _tx, _yy, _tw - 8 * SC, 15 * SC); _yy += 15 * SC; _i += 1; );

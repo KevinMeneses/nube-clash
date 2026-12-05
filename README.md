@@ -4,6 +4,8 @@
 A free frequency-clash analyzer for [REAPER](https://www.reaper.fm), written as a JSFX (macOS / Windows / Linux), part
 of the [Nube plugins](https://github.com/KevinMeneses/nube-plugins).
 
+![Nube Clash](docs/captura.png)
+
 On the master it shows **where** the mix is crowded: spectrum against a reference song (the same curves and tolerances
 as Nube Meter), marked zones (mud, boxiness, harshness 2–5 kHz, low end that eats everything), narrow sustained
 resonances and wide low end (side vs mid). On the master everything arrives summed, so it can't tell **who** causes it:
@@ -30,6 +32,8 @@ cases inside REAPER (`tests/run.sh`), and against Nube Meter on the same mix.
 
 Analizador de choques de frecuencias para REAPER (JSFX), hermano de [Nube Meter](https://github.com/KevinMeneses/nube-meter)
 y los demás Nube. Dice **dónde** se pisa la mezcla y, con la acción **Quien**, **qué pistas** son.
+
+![Nube Clash](docs/captura.png)
 
 - **Espectro contra la referencia** (dB por sexto de octava, relativo al LUFS integrado): acumulado desde que diste play
   y lo de los últimos 1.5 s. La referencia son las mismas curvas de Nube Meter (Eladio + Myke, Eladio, Myke, Sean Paul,
@@ -102,6 +106,11 @@ abierto en estéreo. 329 comprobaciones, 0 fallas:
 - **Mezcla = Quien**: lo que llega por los envíos mide igual que la mezcla en el master (±0.005 dB).
 - **Igual que Nube Meter** con la misma mezcla: bandas a menos de 0.15 dB, 2–5 kHz idéntico.
 - El audio pasa **sin cambios**; silencio sin avisos.
+
+**Con el mouse** (`tests/ui_test.py`, REAPER propio, mezcla de prueba sonando con el master en −inf): 20 comprobaciones,
+0 fallas: leyenda (cada pista y volver a todas), marcar y soltar choques, con una pista elegida las filas son las de
+esa pista, menús de curva y exigencia, Capturar, Reiniciar, y capturas del tooltip. REAPER pierde algunos clics
+inyectados: se repiten volviendo al estado de antes. No mover el mouse mientras corre.
 
 CPU (renders de 60 s): 1.0 % de un núcleo en el master; modo Quien 2.2 % con 6 pistas y 4.8 % con 16.
 

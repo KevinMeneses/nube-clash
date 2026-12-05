@@ -23,10 +23,11 @@ local function add_track(name, file, col)
   return tr, reaper.GetMediaSourceLength(s)
 end
 
+local tr, fx
 local function setup()
   reaper.Main_OnCommand(40859, 0)
   reaper.SetMediaTrackInfo_Value(reaper.GetMasterTrack(0), "D_VOL", 0)
-  local len, tr, fx
+  local len
   if MODE == "mezcla" then
     tr, len = add_track("Mezcla", "mix")
     fx = reaper.TrackFX_AddByName(tr, FX, false, -1)
@@ -43,9 +44,27 @@ local function setup()
   reaper.SetEditCurPos(0, false, false); reaper.GetSetRepeat(1); reaper.OnPlayButton()
   local f = io.open(OUT .. "/ui.txt", "w"); f:write("fx ", fx, "\ndone\n"); f:close()
 end
-local t0, ready = reaper.time_precise(), false
+-- pedidos de tests/ui.py: tests/out/cmd.txt = "N dump" (parametros -> dump.txt con "seq N") o "N set slider valor"
+local t0, ready, last = reaper.time_precise(), false, -1
 local function loop()
-  if not ready and reaper.time_precise() - t0 > 3 then ready = true; setup() end
+  if not ready then
+    if reaper.time_precise() - t0 > 3 then ready = true; setup() end
+    reaper.defer(loop); return
+  end
+  local c = io.open(OUT .. "/cmd.txt")
+  if c then
+    local line = c:read("l") or ""; c:close()
+    local n, what, a, b = line:match("^(%d+) (%S+) ?(%S*) ?(%S*)")
+    n = tonumber(n)
+    if n and n ~= last and tr then
+      last = n
+      if what == "set" then reaper.TrackFX_SetParam(tr, fx, tonumber(a) - 1, tonumber(b)) end
+      local t = {}
+      for p = 0, reaper.TrackFX_GetNumParams(tr, fx) - 1 do t[#t + 1] = string.format("%d %.6g", p + 1, (reaper.TrackFX_GetParam(tr, fx, p))) end
+      local d = io.open(OUT .. "/dump.tmp", "w"); d:write(table.concat(t, "\n"), "\nseq ", n, "\n"); d:close()
+      os.rename(OUT .. "/dump.tmp", OUT .. "/dump.txt")
+    end
+  end
   reaper.defer(loop)
 end
 loop()
