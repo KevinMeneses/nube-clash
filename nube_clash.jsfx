@@ -1,0 +1,971 @@
+desc:Nube Clash - choques de frecuencias: donde se pisa la mezcla (barro, dureza, graves, resonancias, lados) y que pistas son
+//tags: analyzer spectrum masking clash frequency mix mud harshness resonance mid-side reference
+//author: Kev Meneses + Claude (Claude Code)
+//license: GPL-3.0-or-later
+//version: 1.0.0
+
+slider1:0<0,1000000,1>-Sesion (la pone la accion Quien)
+slider2:0<0,6,1{Eladio + Myke,Eladio (Mbappe),Myke (Te imagino),Sean Paul (Like Glue),Nube baja (master X20),Capturada,Sin referencia}>-Curva de referencia
+slider3:0<0,2,1{Calibrado,Estricto,Permisivo}>-Exigencia
+slider4:0<0,1,1>-Reiniciar
+slider5:-70<-70,10,0.01>-Lectura: LUFS integrado
+slider6:0<-60,40,0.01>-Lectura: 30-60 Hz vs referencia
+slider7:0<-60,40,0.01>-Lectura: 60-120 Hz vs referencia
+slider8:0<-60,40,0.01>-Lectura: 120-250 Hz vs referencia
+slider9:0<-60,40,0.01>-Lectura: 250-500 Hz vs referencia
+slider10:0<-60,40,0.01>-Lectura: 500-1k Hz vs referencia
+slider11:0<-60,40,0.01>-Lectura: 1-2 kHz vs referencia
+slider12:0<-60,40,0.01>-Lectura: 2-4 kHz vs referencia
+slider13:0<-60,40,0.01>-Lectura: 4-8 kHz vs referencia
+slider14:0<-60,40,0.01>-Lectura: 8-15 kHz vs referencia
+slider15:0<-40,40,0.01>-Lectura: 2-5 kHz vs referencia
+slider16:0<-1,1,0.0001>-Lectura: correlacion
+slider17:-100<-100,40,0.01>-Lectura: graves 30-120 Hz, lados vs centro (dB)
+slider18:0<0,16,1>-Lectura: pistas
+slider19:0<0,8,1>-Lectura: choques
+slider20:0<0,16,1>-Lectura: choque 1, pista A
+slider21:0<0,16,1>-Lectura: choque 1, pista B
+slider22:0<0,30000,0.01>-Lectura: choque 1, frecuencia (Hz)
+slider23:0<0,100,0.01>-Lectura: choque 1, % del tiempo
+slider24:0<-40,40,0.01>-Lectura: choque 1, A - B (dB)
+slider25:0<0,30000,0.01>-Lectura: resonancia 1 (Hz)
+slider26:0<0,60,0.01>-Lectura: resonancia 1, sobre lo de alrededor (dB)
+slider27:0<0,5,1>-Lectura: resonancias
+slider28:0<0,16,1>-Lectura: 250-500 Hz, pista principal
+slider29:0<0,100,0.01>-Lectura: 250-500 Hz, parte de esa pista (%)
+slider30:0<0,1000000,1>-Lectura: tramas analizadas
+slider31:0<0,1000000000,1>-Lectura: muestras analizadas
+slider32:0<0,16,1>-Interfaz: pista elegida (0 = todas)
+slider33:0<0,8,1>-Interfaz: choque marcado (0 = ninguno)
+
+in_pin:Pista 1 L
+in_pin:Pista 1 R
+in_pin:Pista 2 L
+in_pin:Pista 2 R
+in_pin:Pista 3 L
+in_pin:Pista 3 R
+in_pin:Pista 4 L
+in_pin:Pista 4 R
+in_pin:Pista 5 L
+in_pin:Pista 5 R
+in_pin:Pista 6 L
+in_pin:Pista 6 R
+in_pin:Pista 7 L
+in_pin:Pista 7 R
+in_pin:Pista 8 L
+in_pin:Pista 8 R
+in_pin:Pista 9 L
+in_pin:Pista 9 R
+in_pin:Pista 10 L
+in_pin:Pista 10 R
+in_pin:Pista 11 L
+in_pin:Pista 11 R
+in_pin:Pista 12 L
+in_pin:Pista 12 R
+in_pin:Pista 13 L
+in_pin:Pista 13 R
+in_pin:Pista 14 L
+in_pin:Pista 14 R
+in_pin:Pista 15 L
+in_pin:Pista 15 R
+in_pin:Pista 16 L
+in_pin:Pista 16 R
+out_pin:Salida L
+out_pin:Salida R
+
+options:gfx_hz=30 no_meter gmem=NubeClash
+
+@init
+ext_noinit = 1;
+gfx_ext_retina = 1;
+
+// ---------------------------------------------------------------- memoria
+// ojo: EEL2 no distingue mayusculas (NT = nt): los nombres globales no se repiten en minusculas
+NTM = 16; NFT = 8192; HOPS = 4096; NBN = 4097; N6 = 60; N3 = 30; NCL = 8; NRS = 5; NZ = 10;
+FB = 0;                                        // FFT 8192 (no puede cruzar un limite de 65536)
+WIN = 8192;                                    // Hann 8192
+RM = 16384; RS = 24576;                        // anillos medio / lados de la mezcla (8192)
+RT = 32768;                                    // anillos de las pistas (16 x 8192)
+LTM = 164000; LTS = 168200;                    // potencia acumulada por bin: medio / lados (4097)
+LTT = 172400; LTW = 4100;                      // potencia acumulada por bin de cada pista (16 x 4100)
+PM = 238100; PS = 242200; PTK = 246300;        // potencia por bin de la trama actual
+B6K0 = 250400; B6K1 = 250460; B6F = 250520;    // sextos de octava: bins y factor
+STM6 = 250600;                                 // mezcla en vivo por sexto (promedio de 1.5 s)
+LT6M = 250700;                                 // mezcla acumulada por sexto (dB, escala de Nube Meter)
+LT6T = 250800;                                 // pistas acumuladas por sexto (16 x 60)
+SM3 = 251800;                                  // lados vs centro por tercio (30)
+PT3 = 251900; TOT3 = 252400;                   // trama actual: potencia por pista y tercio (16 x 30), total por tercio
+AUD = 252450;                                  // tramas en que suena cada tercio
+ACT = 252500;                                  // tramas en que cada pista pesa en cada tercio (16 x 30)
+EN3 = 253000;                                  // potencia acumulada por pista y tercio (16 x 30)
+CLC = 253500; CLD = 261200;                    // por par (16 x 16) y tercio: tramas que chocan, suma de A - B (dB)
+CUMT = 269000; CUMD = 273200; PROM = 277400;   // resonancias: sumas acumuladas y prominencia por bin
+CLR = 281600;                                  // choques ordenados (8 x 8)
+RESR = 281700;                                 // resonancias (5 x 8)
+ZS = 281800;                                   // parte de cada pista en cada zona (10 x 16)
+REFC = 282000; TOL0 = 282100; CAP = 282120;    // curvas de referencia (5 x 11), tolerancias, capturada (11)
+BAND = 282140; BDEV = 282160; LM3 = 282180;    // bandas medidas, desvio, nivel por tercio
+binC = 282300; binE = 283100; BLK = 283900;    // LUFS integrado (histograma de 800) y 4 bloques de 100 ms
+KF = 284000; KS = 284100;                      // coeficientes y estados de filtros
+R25B = 284200; R25T = 290300; R25CAP = 6000;   // bloques de 0.4 s para 2-5 kHz
+TMPH = 296400;                                 // histograma temporal (8000)
+NAMES = 304500; NMW = 40;                      // pistas: r, g, b, largo, bytes del nombre (16 x 40)
+hitmem = 305200;                               // zonas de la interfaz (200 x 5)
+
+// ---------------------------------------------------------------- utilidades (solo audio)
+function aclamp(x, a, b) ( x < a ? a : x > b ? b : x );
+function bq_set(c, b0, b1, b2, a0, a1, a2) ( c[0] = b0 / a0; c[1] = b1 / a0; c[2] = b2 / a0; c[3] = a1 / a0; c[4] = a2 / a0; );
+function bq(x, c, s) local(y)
+( y = c[0] * x + s[0]; s[0] = c[1] * x - c[3] * y + s[1]; s[1] = c[2] * x - c[4] * y; y; );
+
+// filtro K (BS.1770), igual que Nube Meter
+function kw_init() local(Kk, Vh, Vb, Qk, a0)
+(
+  Kk = tan($pi * 1681.974450955533 / srate); Qk = 0.7071752369554196;
+  Vh = 10 ^ (3.999843853973347 / 20); Vb = Vh ^ 0.4996667741545416;
+  a0 = 1 + Kk / Qk + Kk * Kk;
+  bq_set(KF, Vh + Vb * Kk / Qk + Kk * Kk, 2 * (Kk * Kk - Vh), Vh - Vb * Kk / Qk + Kk * Kk, a0, 2 * (Kk * Kk - 1), 1 - Kk / Qk + Kk * Kk);
+  Kk = tan($pi * 38.13547087602444 / srate); Qk = 0.5003270373238773;
+  a0 = 1 + Kk / Qk + Kk * Kk;
+  bq_set(KF + 5, 1, -2, 1, 1, 2 * (Kk * Kk - 1) / a0, (1 - Kk / Qk + Kk * Kk) / a0);
+);
+
+// pasa-banda Butterworth de 8o orden = scipy butter(4, [lo, hi], 'bandpass'), igual que Nube Meter
+function bp8_design(c, lo, hi) local(fs2, w1, w2, bw, w0s, k, th, pr, pi_, ar, ai, m, dr, di, sr_, si, j, nr, ni, er, ei, dd, zr, zi, a1, a2, Wc, mag, cw, sw, c2, s2)
+(
+  fs2 = 2 * srate;
+  w1 = fs2 * tan($pi * lo / srate); w2 = fs2 * tan($pi * hi / srate); bw = w2 - w1; w0s = w1 * w2;
+  Wc = 2 * atan(sqrt(w0s) / fs2); cw = cos(Wc); sw = sin(Wc); c2 = cos(2 * Wc); s2 = sin(2 * Wc);
+  mag = 1; j = 0; k = 0;
+  loop(2,
+    th = $pi * (2 * k + 5) / 8; pr = cos(th) * bw; pi_ = sin(th) * bw;
+    ar = pr * pr - pi_ * pi_ - 4 * w0s; ai = 2 * pr * pi_;
+    m = sqrt(ar * ar + ai * ai); dr = sqrt((m + ar) / 2); di = sqrt(max((m - ar) / 2, 0)); ai < 0 ? di = -di;
+    loop(2,
+      sr_ = (pr + ((j & 1) ? -dr : dr)) / 2; si = (pi_ + ((j & 1) ? -di : di)) / 2;
+      nr = fs2 + sr_; ni = si; er = fs2 - sr_; ei = -si; dd = er * er + ei * ei;
+      zr = (nr * er + ni * ei) / dd; zi = (ni * er - nr * ei) / dd;
+      a1 = -2 * zr; a2 = zr * zr + zi * zi;
+      c[j * 5 + 3] = a1; c[j * 5 + 4] = a2;
+      mag *= sqrt((1 - c2) * (1 - c2) + s2 * s2) / sqrt((1 + a1 * cw + a2 * c2) ^ 2 + (a1 * sw + a2 * s2) ^ 2);
+      j += 1;
+    );
+    k += 1;
+  );
+  m = mag ^ -0.25; j = 0;
+  loop(4, c[j * 5] = m; c[j * 5 + 1] = 0; c[j * 5 + 2] = -m; j += 1; );
+);
+function bp8(x, c, s) ( bq(bq(bq(bq(x, c, s), c + 5, s + 2), c + 10, s + 4), c + 15, s + 6); );
+
+// FFT real en orden natural: [DC, Nyquist, re1, im1, re2, im2, ...]
+function fftr(b, n) ( fft_real(b, n); fft_permute(b, n / 2); );
+
+// ---------------------------------------------------------------- inicializacion
+function design_all() local(i, b, lo, hi, k0, k1)
+(
+  kw_init();
+  bp8_design(KF + 10, 2000, 5000);
+  i = 0; loop(NFT, WIN[i] = 0.5 - 0.5 * cos(2 * $pi * i / NFT); i += 1; );
+  S2W = 0; i = 0; loop(NFT, S2W += WIN[i] * WIN[i]; i += 1; );
+  // escala de la FFT de JSFX (coseno en el bin 3: numpy da N/2)
+  i = 0; loop(NFT, FB[i] = cos(2 * $pi * 3 * i / NFT); i += 1; ); fftr(FB, NFT); FWD = FB[6] / (NFT / 2);
+  CNRM = 2 / (FWD * FWD * NFT * S2W);          // |X|^2 -> potencia (valor cuadratico medio) de cada bin
+  DFB = srate / NFT;
+  // sextos de octava desde 20 Hz: bins con frecuencia en [lo, hi); si no cae ninguno, el mas cercano.
+  // potencia de la banda = densidad media x ancho (asi las bandas angostas del grave no salen en cero)
+  b = 0;
+  loop(N6,
+    lo = 20 * 2 ^ (b / 6); hi = min(20 * 2 ^ ((b + 1) / 6), srate * 0.5 - DFB);
+    hi <= lo ? ( B6K0[b] = B6K1[b] = 1; B6F[b] = 0; ) : (
+      k0 = ceil(lo / DFB); k1 = ceil(hi / DFB);
+      k1 > k0 ? ( B6K0[b] = k0; B6K1[b] = k1; B6F[b] = (hi - lo) / DFB / (k1 - k0); )
+              : ( k0 = floor(sqrt(lo * hi) / DFB + 0.5); B6K0[b] = k0; B6K1[b] = k0 + 1; B6F[b] = (hi - lo) / DFB; );
+    );
+    b += 1;
+  );
+  lu_len = floor(0.1 * srate); r_len = floor(0.4 * srate);
+  st_al = exp(-HOPS / (1.5 * srate));
+);
+
+// curvas de referencia de Nube Meter: bandas relativas al LUFS integrado, 2-5 kHz sobre el total, correlacion
+function setc(c, b1, b2, b3, b4, b5, b6, b7, b8, b9, r, k) local(p)
+( p = REFC + c * 11; p[0] = b1; p[1] = b2; p[2] = b3; p[3] = b4; p[4] = b5; p[5] = b6; p[6] = b7; p[7] = b8; p[8] = b9; p[9] = r; p[10] = k; );
+function refs_init() local(i)
+(
+  setc(0, -9.93, -17.25, -16.88, -16.77, -16.23, -19.07, -24.09, -24.55, -26.84, -17.72, 0.917);   // Eladio + Myke
+  setc(1, -12.44, -19.46, -17.49, -15.80, -14.00, -17.81, -21.35, -21.82, -26.96, -14.23, 0.904);  // Eladio - Mbappe
+  setc(2, -7.42, -15.03, -16.27, -17.74, -18.47, -20.33, -26.83, -27.27, -26.73, -21.20, 0.929);   // Myke - Te imagino
+  setc(3, -12.32, -15.43, -18.95, -16.34, -15.84, -16.38, -18.16, -25.16, -27.30, -10.70, 0.949);  // Sean Paul - Like Glue
+  setc(4, -17.12, -14.47, -15.26, -17.03, -15.56, -18.23, -23.39, -24.58, -28.16, -15.04, 0.700);  // Nube baja (master X20)
+  i = 0; loop(9, TOL0[i] = max(2.5, abs(REFC[11 + i] - REFC[22 + i]) / 2 + 1); i += 1; );
+  TOL0[9] = abs(REFC[20] - REFC[31]) / 2 + 1;
+);
+function band_lo(b) ( b == 0 ? 30 : b == 1 ? 60 : b == 2 ? 120 : b == 3 ? 250 : b == 4 ? 500 : b == 5 ? 1000 : b == 6 ? 2000 : b == 7 ? 4000 : b == 8 ? 8000 : 2000; );
+function band_hi(b) ( b == 0 ? 60 : b == 1 ? 120 : b == 2 ? 250 : b == 3 ? 500 : b == 4 ? 1000 : b == 5 ? 2000 : b == 6 ? 4000 : b == 7 ? 8000 : b == 8 ? 15000 : 5000; );
+function band_tol(b) ( slider2 == 0 ? TOL0[b] : b == 9 ? 1.0 : 2.5; );
+function ex_f() ( slider3 == 1 ? 0.75 : slider3 == 2 ? 1.3 : 1; );
+function ref_ok() ( slider2 <= 4 || (slider2 == 5 && cap_ok); );
+function ref_val(b) ( slider2 == 5 ? CAP[b] : REFC[slider2 * 11 + b]; );
+
+design_all(); refs_init();
+
+function reset_all()
+(
+  memset(LTM, 0, 238000 - LTM); memset(STM6, 0, 60); memset(LT6M, -100, 60); memset(LT6T, -100, 960);
+  memset(SM3, 0, 30); memset(AUD, 0, 30); memset(ACT, 0, 480); memset(EN3, 0, 480);
+  memset(CLC, 0, 7680); memset(CLD, 0, 7680); memset(CLR, 0, 64); memset(RESR, 0, 40); memset(ZS, 0, 160);
+  memset(BAND, 0, 9); memset(BDEV, 0, 10); memset(binC, 0, 1600); memset(BLK, 0, 4); memset(KS, 0, 100);
+  n = 0; nfr = 0; nclash = 0; nres = 0;
+  lu_acc = 0; lu_n = 0; lu_nb = 0; lu_bw = 0; lu_i = -70;
+  r_b = r_t = 0; r_n = 0; nr25 = 0; r25 = -60; r25_dev = 0;
+  c_n = c_l = c_r = c_ll = c_rr = c_lr = 0; corr = 0; low_sm = -100;
+  bands_ok = 0;
+  slider5 = -70; slider17 = -100; slider19 = slider20 = slider21 = slider22 = slider23 = slider24 = 0;
+  slider25 = slider26 = slider27 = slider28 = slider29 = slider30 = slider31 = 0;
+  slider6 = slider7 = slider8 = slider9 = slider10 = slider11 = slider12 = slider13 = slider14 = slider15 = slider16 = 0;
+);
+reset_all();
+
+// ---------------------------------------------------------------- nombres de las pistas (los manda la accion Quien por gmem)
+// gmem[0] = sesion, gmem[1] = pistas, gmem[2] = numero de envio; gmem[100 + t * 40] = r, g, b, largo, bytes del nombre
+function build_names() local(t, p, i)
+(
+  t = 0;
+  loop(NTM,
+    p = NAMES + t * NMW; strcpy(200 + t, "");
+    i = 0; loop(min(p[3], NMW - 4), str_setchar(200 + t, i, p[4 + i]); i += 1; );
+    t += 1;
+  );
+  names_dirty = 0;
+);
+function load_names() local(t, i, p, q)
+(
+  NT = aclamp(floor(gmem[1] + 0.5), 0, NTM);
+  memset(NAMES, 0, NTM * NMW);
+  t = 0; loop(NT, p = NAMES + t * NMW; q = 100 + t * NMW; i = 0; loop(NMW, p[i] = gmem[q + i]; i += 1; ); t += 1; );
+  last_seq = gmem[2];
+  build_names(); reset_all();
+);
+
+// ---------------------------------------------------------------- loudness: bloques de 100 ms, integrado con compuertas -70 / -10 LU
+function lufs_block() local(i, e, bi)
+(
+  BLK[lu_bw] = lu_acc / max(lu_n, 1); lu_bw = (lu_bw + 1) % 4; lu_nb = min(lu_nb + 1, 4); lu_acc = 0; lu_n = 0;
+  e = 0; i = 0; loop(4, e += BLK[i]; i += 1; ); e /= 4;
+  lu_m = lu_nb >= 4 ? -0.691 + 10 * log10(e + 0.0000000000001) : -70;
+  lu_nb >= 4 && lu_m > -70 ? ( bi = aclamp(floor((lu_m + 70) * 10), 0, 799); binC[bi] += 1; binE[bi] += e; );
+);
+function lufs_int() local(i, tot, n_, rel, bi, eg, ng)
+(
+  tot = 0; n_ = 0; i = 0; loop(800, n_ += binC[i]; tot += binE[i]; i += 1; );
+  n_ > 0 ? (
+    rel = -0.691 + 10 * log10(tot / n_) - 10; bi = aclamp(ceil((rel + 70) * 10), 0, 799);
+    eg = 0; ng = 0; i = bi; loop(800 - bi, ng += binC[i]; eg += binE[i]; i += 1; );
+    lu_i = ng > 0 ? -0.691 + 10 * log10(eg / ng) : -70;
+  );
+);
+
+// ---------------------------------------------------------------- espectro: tramas de 8192 cada 4096
+function spec_pow(dst) local(k, re, im)
+(
+  fftr(FB, NFT);
+  dst[0] = 0; dst[4096] = 0;
+  k = 1; loop(4095, re = FB[2 * k]; im = FB[2 * k + 1]; dst[k] = (re * re + im * im) * CNRM; k += 1; );
+);
+function band6(p, b) local(k, s) ( s = 0; k = B6K0[b]; loop(B6K1[b] - B6K0[b], s += p[k]; k += 1; ); s * B6F[b]; );
+
+// choques en la trama: una pista "pesa" en un tercio si esta a menos de 10 dB del total de ese tercio;
+// dos pistas chocan si las dos pesan y estan a menos de 6 dB entre si. El tercio cuenta si suena (> -40 dB del total).
+function clash_frame() local(j, t, a, c, tot, ftot, pa, pc, d, ia)
+(
+  ftot = 0; j = 0;
+  loop(N3,
+    tot = 0; t = 0; loop(NT, tot += PT3[t * N3 + j]; EN3[t * N3 + j] += PT3[t * N3 + j]; t += 1; );
+    TOT3[j] = tot; ftot += tot; j += 1;
+  );
+  ftot > 0.000000001 ? (
+    j = 0;
+    loop(N3,
+      tot = TOT3[j];
+      tot > ftot * 0.0001 ? (
+        AUD[j] += 1;
+        a = 0;
+        loop(NT,
+          pa = PT3[a * N3 + j];
+          pa > tot * 0.1 ? (
+            ACT[a * N3 + j] += 1;
+            c = a + 1;
+            loop(NT - 1 - a,
+              pc = PT3[c * N3 + j];
+              pc > tot * 0.1 ? (
+                d = 10 * log10(pa / pc);
+                abs(d) < 6 ? ( ia = (a * NTM + c) * N3 + j; CLC[ia] += 1; CLD[ia] += d; );
+              );
+              c += 1;
+            );
+          );
+          a += 1;
+        );
+      );
+      j += 1;
+    );
+  );
+);
+
+// ---------------------------------------------------------------- resultados (cada 6 tramas, ~0.5 s; deterministico para las pruebas)
+function resonances() local(k, tt, a, b, sn, sw, f, thr, i, bp, best, ok, p, y0, y1, y2, dk, hn, t, s, tot, s1, t1, s2, t2, o)
+(
+  CUMT[0] = 0; CUMD[0] = 0;
+  k = 0; loop(NBN, tt = LTM[k] + LTS[k] + 0.00000000000000000001; CUMT[k + 1] = CUMT[k] + tt; CUMD[k + 1] = CUMD[k] + 10 * log10(tt); k += 1; );
+  // prominencia: promedio de potencia en +-1/24 oct contra promedio en dB en +-1/2 oct
+  k = 0; loop(NBN, PROM[k] = -100; k += 1; );
+  k = 2;
+  loop(4093,
+    f = k * DFB;
+    f >= 60 && f <= 12000 ? (
+      a = max(1, floor(k / 1.0293)); b = min(4096, ceil(k * 1.0293));
+      sn = 10 * log10((CUMT[b + 1] - CUMT[a]) / (b - a + 1));
+      a = max(1, floor(k / 1.41421356)); b = min(4096, ceil(k * 1.41421356));
+      sw = (CUMD[b + 1] - CUMD[a]) / (b - a + 1);
+      PROM[k] = sn - sw;
+    );
+    k += 1;
+  );
+  nres = 0;
+  loop(NRS,
+    bp = 0; best = 0;
+    k = 2;
+    loop(4093,
+      p = PROM[k]; thr = k * DFB < 150 ? 9 : 6;
+      p > thr && p > bp && p >= PROM[k - 1] && p >= PROM[k + 1] ? (
+        ok = 1; i = 0; loop(nres, abs(log(k * DFB / RESR[i * 8]) / log(2)) < 1 / 6 ? ok = 0; i += 1; );
+        ok ? ( bp = p; best = k; );
+      );
+      k += 1;
+    );
+    best > 0 ? (
+      y0 = 10 * log10(LTM[best - 1] + LTS[best - 1] + 0.00000000000000000001);
+      y1 = 10 * log10(LTM[best] + LTS[best] + 0.00000000000000000001);
+      y2 = 10 * log10(LTM[best + 1] + LTS[best + 1] + 0.00000000000000000001);
+      dk = y0 - 2 * y1 + y2; dk = dk < -0.000001 ? aclamp(0.5 * (y0 - y2) / dk, -0.5, 0.5) : 0;
+      p = RESR + nres * 8; p[0] = (best + dk) * DFB; p[1] = bp; p[2] = best; p[3] = -1; p[4] = 0; p[5] = -1; p[6] = 0;
+      // quien la pone: potencia de cada pista en +-1/24 oct
+      NT > 0 ? (
+        a = max(1, floor(best / 1.0293)); b = min(4096, ceil(best * 1.0293));
+        tot = 0; s1 = s2 = 0; t1 = t2 = -1; t = 0;
+        loop(NT,
+          o = LTT + t * LTW; s = 0; k = a; loop(b - a + 1, s += o[k]; k += 1; ); tot += s;
+          s > s1 ? ( s2 = s1; t2 = t1; s1 = s; t1 = t; ) : s > s2 ? ( s2 = s; t2 = t; );
+          t += 1;
+        );
+        tot > 0 ? ( p[3] = t1; p[4] = s1 / tot; p[5] = t2; p[6] = s2 / tot; );
+      );
+      nres += 1;
+    );
+  );
+);
+function clash_rank() local(j, t, s, lmax, a, c, ia, fr, w, bs, bj, bf, lo, hi, pos, p)
+(
+  lmax = -300; j = 0;
+  loop(N3,
+    s = 0; t = 0; loop(NT, s += EN3[t * N3 + j]; t += 1; );
+    LM3[j] = 10 * log10(s + 0.000000000000000000000000000001);
+    j >= 2 && j <= 28 ? lmax = max(lmax, LM3[j]);
+    j += 1;
+  );
+  nclash = 0; memset(CLR, 0, NCL * 8);
+  a = 0;
+  loop(NT,
+    c = a + 1;
+    loop(NT - 1 - a,
+      ia = (a * NTM + c) * N3; bs = 0; bj = -1; bf = 0;
+      j = 0;
+      loop(N3,
+        AUD[j] >= 20 ? (
+          fr = CLC[ia + j] / AUD[j]; w = aclamp(1 + (LM3[j] - lmax) / 30, 0, 1);
+          fr * w > bs ? ( bs = fr * w; bj = j; bf = fr; );
+        );
+        j += 1;
+      );
+      bj >= 0 && bf >= 0.2 && bs >= 0.1 ? (
+        lo = bj; while (lo > 0 && AUD[lo - 1] >= 20 && CLC[ia + lo - 1] / max(AUD[lo - 1], 1) >= 0.5 * bf) ( lo -= 1; );
+        hi = bj; while (hi < N3 - 1 && AUD[hi + 1] >= 20 && CLC[ia + hi + 1] / max(AUD[hi + 1], 1) >= 0.5 * bf) ( hi += 1; );
+        pos = nclash;
+        while (pos > 0 && CLR[(pos - 1) * 8 + 7] < bs) ( pos < NCL ? memcpy(CLR + pos * 8, CLR + (pos - 1) * 8, 8); pos -= 1; );
+        pos < NCL ? (
+          p = CLR + pos * 8; p[0] = a; p[1] = c; p[2] = bj; p[3] = bf; p[4] = CLD[ia + bj] / max(CLC[ia + bj], 1);
+          p[5] = lo; p[6] = hi; p[7] = bs; nclash = min(nclash + 1, NCL);
+        );
+      );
+      c += 1;
+    );
+    a += 1;
+  );
+);
+// parte de cada pista en cada zona (9 bandas de la referencia + 2-5 kHz): tercios con el centro dentro de la zona
+function zone_shares() local(z, j, t, fc, tot, lo, hi)
+(
+  z = 0;
+  loop(NZ,
+    lo = band_lo(z); hi = band_hi(z); tot = 0;
+    t = 0; loop(NTM, ZS[z * 16 + t] = 0; t += 1; );
+    j = 0;
+    loop(N3,
+      fc = 20 * 2 ^ ((2 * j + 1) / 6);
+      fc >= lo && fc < hi ? ( t = 0; loop(NT, ZS[z * 16 + t] += EN3[t * N3 + j]; tot += EN3[t * N3 + j]; t += 1; ); );
+      j += 1;
+    );
+    t = 0; loop(NT, ZS[z * 16 + t] = tot > 0 ? ZS[z * 16 + t] / tot : 0; t += 1; );
+    z += 1;
+  );
+);
+function hmed(cnt) local(i, c) // mediana del histograma TMPH (0.01 dB, -40..+40)
+( c = 0; i = 0; while (i < 8000 && c + TMPH[i] < 0.5 * cnt) ( c += TMPH[i]; i += 1; ); (i + 0.5) / 100 - 40; );
+function stats() local(b, j, k, s, m, lo, hi, scl, t, o, tmax, cnt, i, a, c, w, p, z, bt, bv)
+(
+  lufs_int();
+  scl = 16384 / srate / max(nfr, 1);   // misma escala que Nube Meter (Welch de 16384, densidad sumada por bin)
+  // 9 bandas del medio, relativas al integrado
+  b = 0;
+  loop(9,
+    lo = band_lo(b); hi = band_hi(b); s = 0; k = ceil(lo / DFB);
+    while (k <= 4096 && k * DFB < hi) ( s += LTM[k]; k += 1; );
+    BAND[b] = 10 * log10(s * scl + 0.000000000000000000000000000001) - lu_i;
+    b += 1;
+  );
+  bands_ok = nfr >= 30 && lu_i > -70;   // ~2.5 s
+  // 2-5 kHz sobre el total: mediana de los bloques de 0.4 s que suenan (igual que Nube Meter)
+  nr25 > 0 ? (
+    tmax = 0; i = 0; loop(nr25, tmax = max(tmax, R25T[i]); i += 1; );
+    memset(TMPH, 0, 8000); cnt = 0; i = 0;
+    loop(nr25, R25T[i] > tmax * 0.001 ? ( k = aclamp(floor((10 * log10(R25B[i] / R25T[i] + 0.000000000000000000000000000001) + 40) * 100), 0, 7999); TMPH[k] += 1; cnt += 1; ); i += 1; );
+    cnt > 0 ? r25 = hmed(cnt);
+  );
+  // desvios contra la curva
+  b = 0; loop(9, BDEV[b] = bands_ok && ref_ok() ? BAND[b] - ref_val(b) : 0; b += 1; );
+  r25_dev = bands_ok && ref_ok() ? r25 - ref_val(9) : 0; BDEV[9] = r25_dev;
+  ref_corr = ref_ok() ? ref_val(10) : 0.9;
+  // curvas por sexto (dB relativos al integrado, escala de Nube Meter)
+  b = 0; loop(N6, LT6M[b] = 10 * log10(band6(LTM, b) * scl + 0.000000000000000000000000000001) - lu_i; b += 1; );
+  t = 0;
+  loop(NT, o = LTT + t * LTW; b = 0; loop(N6, LT6T[t * N6 + b] = 10 * log10(band6(o, b) * scl + 0.000000000000000000000000000001) - lu_i; b += 1; ); t += 1; );
+  // lados contra centro por tercio y en el grave (30-120 Hz)
+  j = 0;
+  loop(N3,
+    m = band6(LTM, 2 * j) + band6(LTM, 2 * j + 1); s = band6(LTS, 2 * j) + band6(LTS, 2 * j + 1);
+    SM3[j] = 10 * log10((s + 0.000000000000000000000000000001) / (m + 0.000000000000000000000000000001));
+    j += 1;
+  );
+  s = m = 0; k = ceil(30 / DFB); while (k * DFB < 120) ( s += LTS[k]; m += LTM[k]; k += 1; );
+  low_sm = m > 0 ? aclamp(10 * log10((s + 0.000000000000000000000000000001) / m), -100, 40) : -100;
+  c_n > 1 ? ( a = c_lr - c_l * c_r / c_n; b = c_ll - c_l * c_l / c_n; w = c_rr - c_r * c_r / c_n; corr = a / sqrt(b * w + 0.000000000000000000000000000001); );
+  resonances();
+  NT > 0 ? ( clash_rank(); zone_shares(); );
+  // lecturas
+  slider5 = aclamp(lu_i, -70, 10);
+  slider6 = BDEV[0]; slider7 = BDEV[1]; slider8 = BDEV[2]; slider9 = BDEV[3]; slider10 = BDEV[4];
+  slider11 = BDEV[5]; slider12 = BDEV[6]; slider13 = BDEV[7]; slider14 = BDEV[8]; slider15 = r25_dev;
+  slider16 = aclamp(corr, -1, 1); slider17 = low_sm; slider18 = NT; slider19 = nclash;
+  nclash > 0 ? ( slider20 = CLR[0] + 1; slider21 = CLR[1] + 1; slider22 = 20 * 2 ^ ((2 * CLR[2] + 1) / 6); slider23 = CLR[3] * 100; slider24 = CLR[4]; )
+          : ( slider20 = slider21 = slider22 = slider23 = slider24 = 0; );
+  nres > 0 ? ( slider25 = RESR[0]; slider26 = RESR[1]; ) : ( slider25 = slider26 = 0; ); slider27 = nres;
+  bt = -1; bv = 0; t = 0; loop(NT, ZS[3 * 16 + t] > bv ? ( bv = ZS[3 * 16 + t]; bt = t; ); t += 1; );
+  slider28 = bt + 1; slider29 = bv * 100; slider30 = nfr; slider31 = n;
+  // para las pruebas: la instancia armada por la accion Quien deja todo en gmem
+  slider1 > 0 && gmem[0] == slider1 ? (
+    gmem[1000] = nclash; i = 0; loop(NCL * 8, gmem[1001 + i] = CLR[i]; i += 1; );
+    gmem[1100] = nres; i = 0; loop(NRS * 8, gmem[1101 + i] = RESR[i]; i += 1; );
+    i = 0; loop(NZ * 16, gmem[1200 + i] = ZS[i]; i += 1; );
+    i = 0; loop(N3, gmem[1400 + i] = AUD[i]; i += 1; );
+    gmem[1999] = nfr;
+  );
+);
+
+function frame() local(i, t, k, j, b, base, o)
+(
+  base = n - NFT;
+  i = 0; loop(NFT, FB[i] = RM[(base + i) & 8191] * WIN[i]; i += 1; ); spec_pow(PM);
+  i = 0; loop(NFT, FB[i] = RS[(base + i) & 8191] * WIN[i]; i += 1; ); spec_pow(PS);
+  k = 0; loop(NBN, LTM[k] += PM[k]; LTS[k] += PS[k]; k += 1; );
+  b = 0; loop(N6, STM6[b] = STM6[b] * st_al + band6(PM, b) * (1 - st_al); b += 1; );
+  NT > 0 ? (
+    t = 0;
+    loop(NT,
+      o = RT + t * 8192;
+      i = 0; loop(NFT, FB[i] = o[(base + i) & 8191] * WIN[i]; i += 1; ); spec_pow(PTK);
+      o = LTT + t * LTW; k = 0; loop(NBN, o[k] += PTK[k]; k += 1; );
+      j = 0; loop(N3, PT3[t * N3 + j] = band6(PTK, 2 * j) + band6(PTK, 2 * j + 1); j += 1; );
+      t += 1;
+    );
+    clash_frame();
+  );
+  nfr += 1;
+  nfr % 6 == 0 ? stats();
+);
+
+function capture() local(i)
+( i = 0; loop(9, CAP[i] = BAND[i]; i += 1; ); CAP[9] = r25; CAP[10] = corr; cap_ok = 1; slider2 = 5; slider_automate(slider2); );
+
+@serialize
+s_v = 1; file_var(0, s_v);
+file_var(0, cap_ok); s_i = 0; loop(11, file_var(0, CAP[s_i]); s_i += 1; );
+file_var(0, NT); file_var(0, last_seq);
+s_i = 0; loop(NTM * NMW, file_var(0, NAMES[s_i]); s_i += 1; );
+names_dirty = 1;
+
+@slider
+slider4 ? ( slider4 = 0; req_reset = 1; );
+
+@block
+slider1 > 0 && gmem[0] == slider1 && gmem[2] != last_seq ? load_names();
+names_dirty ? build_names();
+req_reset ? ( req_reset = 0; reset_all(); );
+req_capture ? ( req_capture = 0; bands_ok ? capture(); );
+req_stats ? ( req_stats = 0; nfr > 0 ? stats(); );
+b_ps = (play_state & 5) > 0;
+b_ps && !last_ps ? reset_all();
+// al parar: resultados con todo lo que sono (las tramas solo los calculan cada ~0.5 s)
+!b_ps && last_ps && nfr > 0 ? stats();
+last_ps = b_ps; playing = b_ps;
+
+@sample
+playing ? (
+  NT > 0 ? (
+    // pista de analisis: cada pista llega por su par de canales; la mezcla es la suma
+    a_L = a_R = 0; a_t = 0; a_w = n & 8191;
+    loop(NT, a_x = spl(2 * a_t); a_y = spl(2 * a_t + 1); a_L += a_x; a_R += a_y; RT[a_t * 8192 + a_w] = (a_x + a_y) * 0.5; a_t += 1; );
+  ) : ( a_L = spl0; a_R = spl1; );
+  a_m = (a_L + a_R) * 0.5;
+  RM[n & 8191] = a_m; RS[n & 8191] = (a_L - a_R) * 0.5;
+  // loudness
+  a_kL = bq(bq(a_L, KF, KS), KF + 5, KS + 2); a_kR = bq(bq(a_R, KF, KS + 4), KF + 5, KS + 6);
+  lu_acc += a_kL * a_kL + a_kR * a_kR;
+  (lu_n += 1) >= lu_len ? lufs_block();
+  // correlacion de la cancion
+  c_l += a_L; c_r += a_R; c_ll += a_L * a_L; c_rr += a_R * a_R; c_lr += a_L * a_R; c_n += 1;
+  // 2-5 kHz sobre el total (bloques de 0.4 s)
+  a_b = bp8(a_m, KF + 10, KS + 20); r_b += a_b * a_b; r_t += a_m * a_m;
+  (r_n += 1) >= r_len ? ( nr25 < R25CAP ? ( R25B[nr25] = r_b / r_n; R25T[nr25] = r_t / r_n; nr25 += 1; ); r_b = r_t = 0; r_n = 0; );
+  n += 1;
+  (n & 4095) == 0 && n >= NFT ? frame();
+);
+@gfx 1000 700
+// ======================================================================= interfaz (solo lee lo que calcula el audio)
+SC = gfx_ext_retina > 1 ? gfx_ext_retina : 1;
+WW = gfx_w; WH = gfx_h;
+
+function gband_lo(b) ( b == 0 ? 30 : b == 1 ? 60 : b == 2 ? 120 : b == 3 ? 250 : b == 4 ? 500 : b == 5 ? 1000 : b == 6 ? 2000 : b == 7 ? 4000 : b == 8 ? 8000 : 2000; );
+function gband_hi(b) ( b == 0 ? 60 : b == 1 ? 120 : b == 2 ? 250 : b == 3 ? 500 : b == 4 ? 1000 : b == 5 ? 2000 : b == 6 ? 4000 : b == 7 ? 8000 : b == 8 ? 15000 : 5000; );
+function gband_tol(b) ( slider2 == 0 ? TOL0[b] : b == 9 ? 1.0 : 2.5; );
+function gex_f() ( slider3 == 1 ? 0.75 : slider3 == 2 ? 1.3 : 1; );
+function gref_ok() ( slider2 <= 4 || (slider2 == 5 && cap_ok); );
+function gref_val(b) ( slider2 == 5 ? CAP[b] : REFC[slider2 * 11 + b]; );
+function clamp(x, a, b) ( x < a ? a : x > b ? b : x );
+function fnt(i) (
+  i == 1 ? gfx_setfont(1, "Helvetica Neue", 13 * SC) :
+  i == 2 ? gfx_setfont(2, "Helvetica Neue", 11 * SC) :
+  i == 3 ? gfx_setfont(3, "Helvetica Neue", 17 * SC, 'b') :
+  i == 4 ? gfx_setfont(4, "Helvetica Neue", 10 * SC, 'b') :
+  i == 6 ? gfx_setfont(6, "Helvetica Neue", 12 * SC, 'b') :
+           gfx_setfont(5, "Helvetica Neue", 12 * SC, 'b');
+);
+function acc(a) ( gfx_set(0.42, 0.78, 1.00, a); );
+function st_rgb(s, a) ( s == 0 ? gfx_set(0.47, 0.88, 0.60, a) : s == 1 ? gfx_set(0.98, 0.80, 0.35, a) : s == 2 ? gfx_set(1.0, 0.42, 0.40, a) : s == 3 ? gfx_set(0.55, 0.70, 1.0, a) : gfx_set(0.55, 0.58, 0.65, a); );
+function tcol(t, a) local(p) ( p = NAMES + t * NMW; gfx_set(p[0] / 255, p[1] / 255, p[2] / 255, a); );
+function hit_add(x, y, w, h, id) local(p)
+( hit_n < 200 ? ( p = hitmem + hit_n * 5; p[0] = x; p[1] = y; p[2] = w; p[3] = h; p[4] = id; hit_n += 1; ); );
+function hit_find(x, y) local(i, p, r)
+(
+  r = 0; i = hit_n - 1;
+  while (i >= 0 && r == 0) ( p = hitmem + i * 5; (x >= p[0] && x < p[0] + p[2] && y >= p[1] && y < p[1] + p[3]) ? r = p[4]; i -= 1; );
+  r;
+);
+function frect(x, y, w, h, r) (
+  r = min(r, min(w, h) * 0.5);
+  gfx_rect(x + r, y, w - 2 * r, h, 1); gfx_rect(x, y + r, r, h - 2 * r, 1); gfx_rect(x + w - r, y + r, r, h - 2 * r, 1);
+  gfx_circle(x + r, y + r, r, 1, 1); gfx_circle(x + w - r - 1, y + r, r, 1, 1);
+  gfx_circle(x + r, y + h - r - 1, r, 1, 1); gfx_circle(x + w - r - 1, y + h - r - 1, r, 1, 1);
+);
+function text_c(str, x, y, w, h) ( gfx_x = x; gfx_y = y; gfx_drawstr(str, 1 | 4, x + w, y + h); );
+function text_l(str, x, y, h) ( gfx_x = x; gfx_y = y; gfx_drawstr(str, 4, x + 3000, y + h); );
+function text_lw(str, x, y, w, h) ( gfx_x = x; gfx_y = y; gfx_drawstr(str, 4, x + w, y + h); );
+function text_r(str, x, y, w, h) ( gfx_x = x; gfx_y = y; gfx_drawstr(str, 2 | 4, x + w, y + h); );
+function panel(x, y, w, h, title) (
+  gfx_set(0.095, 0.105, 0.135, 1); frect(x, y, w, h, 6 * SC);
+  fnt(4); gfx_set(0.55, 0.58, 0.65, 1); text_l(title, x + 12 * SC, y + 6 * SC, 16 * SC);
+);
+function button(id, x, y, w, h, str, on) local(hv)
+(
+  hv = hover_id == id;
+  on ? acc(1) : gfx_set(hv ? 0.24 : 0.17, hv ? 0.26 : 0.19, hv ? 0.31 : 0.24, 1);
+  frect(x, y, w, h, 5 * SC);
+  on ? gfx_set(0.07, 0.08, 0.10, 1) : gfx_set(0.86, 0.88, 0.92, 1);
+  fnt(1); text_c(str, x, y, w, h);
+  hit_add(x, y, w, h, id);
+);
+function dropdown(id, x, y, w, h, label, str) local(hv, tw, th, cx, cy)
+(
+  hv = hover_id == id;
+  gfx_set(hv ? 0.24 : 0.17, hv ? 0.26 : 0.19, hv ? 0.31 : 0.24, 1); frect(x, y, w, h, 5 * SC);
+  fnt(2); gfx_set(0.55, 0.58, 0.65, 1); text_l(label, x + 8 * SC, y, h);
+  strlen(label) ? gfx_measurestr(label, tw, th) : tw = -4 * SC;
+  fnt(1); gfx_set(0.90, 0.92, 0.96, 1); text_lw(str, x + 12 * SC + tw, y, w - 30 * SC - tw, h);
+  gfx_set(0.55, 0.58, 0.65, 1); cx = x + w - 12 * SC; cy = y + h * 0.5;
+  gfx_triangle(cx - 4 * SC, cy - 2 * SC, cx + 4 * SC, cy - 2 * SC, cx, cy + 3 * SC);
+  hit_add(x, y, w, h, id);
+);
+function curve_name(c) ( c == 0 ? "Eladio + Myke" : c == 1 ? "Eladio (Mbappe)" : c == 2 ? "Myke (Te imagino)" : c == 3 ? "Sean Paul (Like Glue)" : c == 4 ? "Nube baja (X20)" : c == 5 ? "Capturada" : "Sin referencia"; );
+function ex_name(e) ( e == 0 ? "Calibrado" : e == 1 ? "Estricto" : "Permisivo"; );
+function zone_ex(z) (
+  z == 0 ? "Sub de mas (30-60 Hz)" : z == 1 ? "Grave que se come todo (60-120 Hz)" : z == 2 ? "Barro / cuerpo de mas (120-250 Hz)" :
+  z == 3 ? "Barro (250-500 Hz)" : z == 4 ? "Encajonado (500 Hz-1 kHz)" : z == 5 ? "Nasal (1-2 kHz)" : z == 6 ? "Dureza (2-4 kHz)" :
+  z == 7 ? "Brillo / s de mas (4-8 kHz)" : z == 8 ? "Aire de mas (8-15 kHz)" : "Dureza 2-5 kHz: cansa el oido";
+);
+function zone_def(z) (
+  z == 0 ? "Falta sub (30-60 Hz)" : z == 1 ? "Falta grave (60-120 Hz)" : z == 2 ? "Falta cuerpo (120-250 Hz)" :
+  z == 3 ? "Falta calidez (250-500 Hz)" : z == 4 ? "Faltan medios (500 Hz-1 kHz)" : z == 5 ? "Falta voz / medios (1-2 kHz)" : z == 6 ? "Falta presencia (2-4 kHz)" :
+  z == 7 ? "Falta brillo (4-8 kHz)" : z == 8 ? "Falta aire (8-15 kHz)" : "Falta presencia (2-5 kHz)";
+);
+function zone_tag(z) (
+  z == 0 ? "SUB" : z == 1 ? "GRAVE" : z == 2 ? "CUERPO" : z == 3 ? "BARRO" : z == 4 ? "CAJA" : z == 5 ? "NASAL" : z == 6 ? "DUREZA" : z == 7 ? "BRILLO" : z == 8 ? "AIRE" : "2-5k";
+);
+function fmt_hz(d, f) ( f < 1000 ? sprintf(d, "%d Hz", floor(f + 0.5)) : sprintf(d, f < 10000 ? "%.1f kHz" : "%.0f kHz", f / 1000); );
+function note_name(d, f) local(m, k, o)
+(
+  m = floor(69 + 12 * log(f / 440) / log(2) + 0.5); k = m % 12; o = floor(m / 12) - 1;
+  strcpy(d, k == 0 ? "C" : k == 1 ? "C#" : k == 2 ? "D" : k == 3 ? "D#" : k == 4 ? "E" : k == 5 ? "F" : k == 6 ? "F#" : k == 7 ? "G" : k == 8 ? "G#" : k == 9 ? "A" : k == 10 ? "A#" : "B");
+  sprintf(#nt_o, "%d", o); strcat(d, #nt_o);
+);
+function is_voz(t) ( matchi("*voz*", 200 + t) || matchi("*vox*", 200 + t) || matchi("*vocal*", 200 + t) || matchi("*voice*", 200 + t) || matchi("*voc*", 200 + t); );
+function f2x(f) ( GX + GW * log(clamp(f, 20, 20000) / 20) / log(1000); );
+function x2f(x) ( 20 * 1000 ^ clamp((x - GX) / GW, 0, 1); );
+function v2y(v) ( GY + GH * clamp((YMAX - v) / (YMAX - YMIN), 0, 1); );
+function c3lo(j) ( 20 * 2 ^ (2 * j / 6); );
+// dibujo suavizado a 1/3 de octava: promedio de potencia del sexto y sus dos vecinos (arr en dB)
+function smooth3(arr, b) local(a, c, s, k)
+( s = 0; k = 0; a = max(b - 1, 0); c = min(b + 1, N6 - 1); while (a <= c) ( s += 10 ^ (arr[a] / 10); k += 1; a += 1; ); 10 * log10(s / k + 0.000000000000000000000000000001); );
+function c3hi(j) ( 20 * 2 ^ ((2 * j + 2) / 6); );
+function lref() ( lu_i > -70 ? lu_i : -14; );
+function st_db(b) ( 10 * log10(STM6[b] * 16384 / srate + 0.000000000000000000000000000001) - lref(); );
+function sev(z) local(d, tl) ( d = BDEV[z]; tl = gband_tol(z) * gex_f(); abs(d) <= tl ? 0 : d > 0 ? ( d > tl * 1.5 ? 2 : 1 ) : -1; );
+// quienes ponen la zona z: las 3 pistas con mas parte -> #who
+function who_zone(z) local(i, t, bv, bt, k, u)
+(
+  strcpy(#who, "");
+  NT > 0 ? (
+    memset(hitmem + 1100, 0, 16); k = 0;
+    loop(3,
+      bv = 0.05; bt = -1; t = 0;
+      loop(NT, u = ZS[z * 16 + t]; u > bv && !hitmem[1100 + t] ? ( bv = u; bt = t; ); t += 1; );
+      bt >= 0 ? (
+        hitmem[1100 + bt] = 1; strcat(#who, k ? ",  " : "Lo ponen: "); strcat(#who, 200 + bt);
+        sprintf(#t2, " %d %%", floor(bv * 100 + 0.5)); strcat(#who, #t2); k += 1;
+      );
+    );
+  );
+);
+// sugerencia para un choque -> #sug
+function clash_tip(p) local(a, c, f, d, lo, hi, q, l)
+(
+  a = p[0]; c = p[1]; d = p[4]; f = 20 * 2 ^ ((2 * p[2] + 1) / 6); fmt_hz(#fz, f);
+  q = d >= 0 ? c : a; l = d >= 0 ? a : c;   // q = la mas baja, l = la que manda
+  is_voz(a) && !is_voz(c) ? ( sprintf(#sug, "Nube Duck en %s con %s de sidechain (abre hueco a la voz)", 200 + c, 200 + a); ) :
+  is_voz(c) && !is_voz(a) ? ( sprintf(#sug, "Nube Duck en %s con %s de sidechain (abre hueco a la voz)", 200 + a, 200 + c); ) :
+  f < 120 ? ( sprintf(#sug, "Que el grave se turne: Nube Duck en %s con %s de sidechain", 200 + q, 200 + l); ) :
+  abs(d) < 1.5 ? ( sprintf(#sug, "Igualadas: decide cual manda en %s y baja 2-3 dB a la otra (Nube EQ)", #fz); ) :
+  ( sprintf(#sug, "Nube EQ en %s: baja 2-3 dB en %s (o dinamica con %s de sidechain)", 200 + q, #fz, 200 + l); );
+);
+function hint_for(id)
+(
+  id == 31 ? strcpy(#hint, "Curva de referencia: contra que cancion se comparan las zonas (las mismas de Nube Meter). Capturar guarda la que esta sonando.") :
+  id == 32 ? strcpy(#hint, "Exigencia: Calibrado = tolerancias de Nube Meter. Estricto avisa antes (x0.75), Permisivo despues (x1.3).") :
+  id == 40 ? strcpy(#hint, "Capturar: guarda las bandas de lo que esta sonando como curva 'Capturada' (pon una cancion de referencia y dale play).") :
+  id == 42 ? strcpy(#hint, "Reiniciar la medicion (tambien se reinicia al dar play).") :
+  id == 50 ? strcpy(#hint, "Espectro relativo al LUFS integrado (dB por sexto de octava). Celeste = acumulado, blanco = ultimos 1.5 s, escalones = referencia.") :
+  id == 51 ? strcpy(#hint, "Lados contra centro por tercio de octava. En el grave (< 120 Hz) conviene que todo este al centro: abajo de -10 dB.") :
+  id == 52 ? strcpy(#hint, "Zonas: lo que sobra o falta contra la referencia, resonancias y estereo. Con la accion Quien dice que pistas lo ponen.") :
+  id == 53 ? strcpy(#hint, NT > 0 ? "Choques: pares de pistas que suenan fuerte en la misma zona al mismo tiempo. Pasa el mouse o haz clic para verlos en el espectro." :
+                               "Para saber QUIEN pisa: selecciona las pistas y corre la accion 'Nube Clash: Quien' (lista de acciones).") :
+  id >= 60 && id < 76 ? strcpy(#hint, "Clic: ver solo esta pista y sus choques. Otro clic: todas.") :
+  id >= 100 && id < 108 ? strcpy(#hint, "Clic: dejar marcado este choque en el espectro. Otro clic lo suelta.") :
+  strcpy(#hint, NT > 0 ? "Pista de analisis armada por la accion Quien. Da play: cada pista llega por su par de canales. La accion otra vez la desarma." :
+                         "Nube Clash: ponlo al final del master y da play a la cancion. Para ver quien pisa a quien, usa la accion 'Nube Clash: Quien'.");
+);
+function menu_curve() local(r, i)
+( #m = "#CURVA DE REFERENCIA"; i = 0; loop(7, strcat(#m, "|"); slider2 == i ? strcat(#m, "!"); (i == 5 && !cap_ok) ? strcat(#m, "#"); strcat(#m, curve_name(i)); i += 1; );
+  gfx_x = mouse_x; gfx_y = mouse_y; r = gfx_showmenu(#m); r >= 2 ? ( slider2 = r - 2; slider_automate(slider2); req_stats = 1; ); );
+function menu_ex() local(r, i)
+( #m = "#EXIGENCIA"; i = 0; loop(3, strcat(#m, "|"); slider3 == i ? strcat(#m, "!"); strcat(#m, ex_name(i)); i += 1; );
+  gfx_x = mouse_x; gfx_y = mouse_y; r = gfx_showmenu(#m); r >= 2 ? ( slider3 = r - 2; slider_automate(slider3); ); );
+// filas de los paneles de abajo
+function zrow(lvl, s1, s2) (
+  _ry + 15 * SC <= _rmax ? (
+    st_rgb(lvl, 1); gfx_circle(_rx + 6 * SC, _ry + 8 * SC, 3.5 * SC, 1, 1);
+    fnt(6); gfx_set(0.90, 0.92, 0.96, 1); text_lw(s1, _rx + 16 * SC, _ry, _rw - 16 * SC, 16 * SC); _ry += 16 * SC;
+    strlen(s2) && _ry + 14 * SC <= _rmax ? ( fnt(2); gfx_set(0.62, 0.65, 0.72, 1); text_lw(s2, _rx + 16 * SC, _ry, _rw - 16 * SC, 14 * SC); _ry += 14 * SC; );
+    _ry += 5 * SC;
+  );
+  _nz += 1;
+);
+
+// ======================================================================= mouse
+_mx0 = mouse_x; _my0 = mouse_y; _lb = mouse_cap & 1;
+hover_id = hit_find(_mx0, _my0);
+_lb && !last_lb ? (
+  hover_id == 31 ? menu_curve() : hover_id == 32 ? menu_ex() :
+  hover_id == 40 ? req_capture = 1 : hover_id == 42 ? req_reset = 1 :
+  hover_id >= 60 && hover_id < 76 ? ( slider32 = sel_t == hover_id - 60 ? 0 : hover_id - 59; slider33 = 0; sliderchange(slider32); sliderchange(slider33); ) :
+  hover_id >= 100 && hover_id < 108 ? ( slider33 = sel_c == hover_id - 100 ? 0 : hover_id - 99; sliderchange(slider33); );
+);
+last_lb = _lb;
+// la seleccion vive en sliders ocultos (asi se guarda con el proyecto y las pruebas la leen)
+sel_t = slider32 - 1; sel_c = slider33 - 1;
+sel_t >= NT ? sel_t = -1; sel_c >= nclash ? sel_c = -1;
+
+// ======================================================================= dibujo
+hit_n = 0;
+gfx_set(0.075, 0.082, 0.105, 1); gfx_rect(0, 0, WW, WH, 1);
+TOPH = 44 * SC; FOOTH = 26 * SC; GAP = 10 * SC; MRG = 14 * SC;
+gfx_set(0.10, 0.11, 0.14, 1); gfx_rect(0, 0, WW, TOPH, 1);
+fnt(3); gfx_set(0.62, 0.80, 1.0, 1); text_l("NUBE", MRG, 0, TOPH); gfx_measurestr("NUBE ", _tw, _th);
+gfx_set(0.93, 0.94, 0.97, 1); text_l("CLASH", MRG + _tw, 0, TOPH);
+_x = 140 * SC; _y = 9 * SC; _h = 26 * SC;
+dropdown(31, _x, _y, 210 * SC, _h, "Curva", curve_name(slider2)); _x += 216 * SC;
+dropdown(32, _x, _y, 150 * SC, _h, "Exigencia", ex_name(slider3)); _x += 156 * SC;
+button(40, _x, _y, 80 * SC, _h, "Capturar", 0); _x += 86 * SC;
+button(42, _x, _y, 80 * SC, _h, "Reiniciar", 0); _x += 86 * SC;
+_sw = 150 * SC; _sx = WW - MRG - _sw;
+_sx > _x ? (
+  NT > 0 ? acc(1) : gfx_set(0.17, 0.19, 0.24, 1); frect(_sx, _y, _sw, _h, 5 * SC);
+  fnt(5); NT > 0 ? gfx_set(0.07, 0.08, 0.10, 1) : gfx_set(0.86, 0.88, 0.92, 1);
+  NT > 0 ? sprintf(#s, "QUIEN: %d PISTAS", NT) : strcpy(#s, "MEZCLA");
+  text_c(#s, _sx, _y, _sw, _h);
+);
+
+_top = TOPH + GAP;
+// ---- leyenda de pistas (modo Quien)
+NT > 0 ? (
+  _lx = MRG; _ly = _top; _lh = 20 * SC; _t = 0;
+  loop(NT,
+    fnt(2); gfx_measurestr(200 + _t, _tw, _th); _cw = min(_tw, 140 * SC) + 26 * SC;
+    _lx + _cw > WW - MRG ? ( _lx = MRG; _ly += _lh + 4 * SC; );
+    _on = sel_t < 0 || sel_t == _t;
+    gfx_set(0.13, 0.14, 0.18, 1); hover_id == 60 + _t ? gfx_set(0.20, 0.22, 0.27, 1); frect(_lx, _ly, _cw, _lh, 4 * SC);
+    tcol(_t, _on ? 1 : 0.3); gfx_rect(_lx + 7 * SC, _ly + 6 * SC, 9 * SC, 8 * SC, 1);
+    _on ? gfx_set(0.88, 0.90, 0.94, 1) : gfx_set(0.45, 0.48, 0.55, 1);
+    text_lw(200 + _t, _lx + 21 * SC, _ly, _cw - 24 * SC, _lh);
+    hit_add(_lx, _ly, _cw, _lh, 60 + _t);
+    _lx += _cw + 6 * SC; _t += 1;
+  );
+  _top = _ly + _lh + 8 * SC;
+);
+
+_avail = WH - _top - FOOTH - GAP;
+MSH = 50 * SC; BOTH = max(150 * SC, floor(_avail * 0.36));
+GH0 = _avail - MSH - BOTH - 2 * GAP;
+// ---- espectro
+GX = MRG + 30 * SC; GY = _top; GW = WW - 2 * MRG - 30 * SC; GH = GH0;
+gfx_set(0.095, 0.105, 0.135, 1); gfx_rect(GX, GY, GW, GH, 1);
+// escala: 60 dB que siguen a la curva de la mezcla
+_mx = -200; _b = 3; loop(54, _mx = max(_mx, LT6M[_b]); _b += 1; );
+_mx < -150 ? _mx = -20;
+_ym = ceil((_mx + 8) / 6) * 6; YMAX == 0 || abs(_ym - YMAX) >= 6 ? YMAX = _ym; YMIN = YMAX - 60;
+fnt(2); _d = YMAX;
+while (_d >= YMIN) ( _yy = v2y(_d); gfx_set(1, 1, 1, 0.045); gfx_line(GX, _yy, GX + GW - 1, _yy);
+  gfx_set(0.50, 0.53, 0.60, 1); sprintf(#s, "%d", _d); _d > YMIN ? text_r(#s, 0, _yy - 7 * SC, GX - 6 * SC, 14 * SC); _d -= 12; );
+_i = 0;
+loop(10, _f = _i == 0 ? 50 : _i == 1 ? 100 : _i == 2 ? 200 : _i == 3 ? 500 : _i == 4 ? 1000 : _i == 5 ? 2000 : _i == 6 ? 5000 : _i == 7 ? 10000 : _i == 8 ? 20 : 20000;
+  _xx = f2x(_f); gfx_set(1, 1, 1, 0.045); gfx_line(_xx, GY, _xx, GY + GH - 1);
+  _i < 8 ? ( gfx_set(0.50, 0.53, 0.60, 1); _f < 1000 ? sprintf(#s, "%d", _f) : sprintf(#s, "%dk", _f / 1000); text_c(#s, _xx - 20 * SC, GY + GH - 15 * SC, 40 * SC, 14 * SC); );
+  _i += 1; );
+// zonas marcadas (contra la referencia)
+bands_ok && gref_ok() ? (
+  _z = 0;
+  loop(10,
+    _s = sev(_z);
+    _s != 0 ? (
+      _x0 = f2x(gband_lo(_z)); _x1 = f2x(gband_hi(_z));
+      _s > 0 ? st_rgb(_s, _z == 9 ? 0.10 : 0.13) : st_rgb(3, 0.03);
+      _z == 9 ? gfx_rect(_x0, GY + GH * 0.5, _x1 - _x0, GH * 0.5, 1) : gfx_rect(_x0, GY, _x1 - _x0, GH, 1);
+      fnt(4); _s > 0 ? st_rgb(_s, 1) : st_rgb(3, 1);
+      sprintf(#s, "%s %+.1f", zone_tag(_z), BDEV[_z]); text_c(#s, _x0 - 30 * SC, _z == 9 ? GY + GH * 0.5 + 4 * SC : GY + 24 * SC, _x1 - _x0 + 60 * SC, 13 * SC);
+    );
+    _z += 1;
+  );
+);
+// referencia en escalones (banda de la referencia repartida en sextos)
+bands_ok && gref_ok() ? (
+  _b = 0;
+  loop(9, _lo = gband_lo(_b); _hi = gband_hi(_b); _v = gref_val(_b) - 10 * log10(6 * log(_hi / _lo) / log(2));
+    _tl = gband_tol(_b) * gex_f();
+    gfx_set(1, 1, 1, 0.05); gfx_rect(f2x(_lo), v2y(_v + _tl), f2x(_hi) - f2x(_lo), v2y(_v - _tl) - v2y(_v + _tl), 1);
+    gfx_set(1, 1, 1, 0.45); gfx_line(f2x(_lo), v2y(_v), f2x(_hi), v2y(_v)); _b += 1; );
+);
+// choque marcado (hover o clic)
+_hc = sel_c >= 0 ? sel_c : hover_id >= 100 && hover_id < 108 ? hover_id - 100 : -1;
+_hc >= 0 && _hc < nclash ? ( _p = CLR + _hc * 8; acc(0.10); gfx_rect(f2x(c3lo(_p[5])), GY, f2x(c3hi(_p[6])) - f2x(c3lo(_p[5])), GH, 1); );
+// pistas
+NT > 0 && nfr > 0 ? (
+  _t = 0;
+  loop(NT,
+    _on = (sel_t < 0 || sel_t == _t) && (_hc < 0 || CLR[_hc * 8] == _t || CLR[_hc * 8 + 1] == _t);
+    _big = (_hc >= 0 && _on) || sel_t == _t;
+    tcol(_t, _on ? 0.9 : 0.18); _b = 0; _pv = 0;
+    loop(N6, _v = smooth3(LT6T + _t * N6, _b); _xx = f2x(20 * 2 ^ ((_b + 0.5) / 6));
+      _v > YMIN - 30 ? ( _pv ? ( gfx_line(_px, v2y(_pvv), _xx, v2y(_v), 1); _big ? gfx_line(_px, v2y(_pvv) + 1, _xx, v2y(_v) + 1, 1); ); _pv = 1; _px = _xx; _pvv = _v; ) : _pv = 0;
+      _b += 1; );
+    _t += 1;
+  );
+);
+// mezcla: ultimos 1.5 s (blanco) y acumulado (celeste)
+nfr > 0 ? (
+  _b = 0; loop(N6, hitmem[1200 + _b] = st_db(_b); _b += 1; );
+  gfx_set(1, 1, 1, 0.35); _b = 0; _pv = 0;
+  loop(N6, _v = smooth3(hitmem + 1200, _b); _xx = f2x(20 * 2 ^ ((_b + 0.5) / 6));
+    _v > YMIN - 30 ? ( _pv ? gfx_line(_px, v2y(_pvv), _xx, v2y(_v), 1); _pv = 1; _px = _xx; _pvv = _v; ) : _pv = 0; _b += 1; );
+  acc(NT > 0 && (_hc >= 0 || sel_t >= 0) ? 0.35 : 1); _b = 0; _pv = 0;
+  loop(N6, _v = smooth3(LT6M, _b); _xx = f2x(20 * 2 ^ ((_b + 0.5) / 6));
+    _v > YMIN - 30 ? ( _pv ? ( gfx_line(_px, v2y(_pvv), _xx, v2y(_v), 1); gfx_line(_px, v2y(_pvv) + SC, _xx, v2y(_v) + SC, 1); ); _pv = 1; _px = _xx; _pvv = _v; ) : _pv = 0; _b += 1; );
+  // resonancias
+  _i = 0;
+  loop(nres, _p = RESR + _i * 8; _xx = f2x(_p[0]); _b = clamp(floor(6 * log(_p[0] / 20) / log(2)), 0, N6 - 1); _yy = v2y(max(LT6M[_b], smooth3(LT6M, _b))) - 12 * SC;
+    st_rgb(1, 1); gfx_triangle(_xx - 5 * SC, _yy - 6 * SC, _xx + 5 * SC, _yy - 6 * SC, _xx, _yy + 2 * SC);
+    fnt(4); note_name(#s, _p[0]); text_c(#s, _xx - 20 * SC, _yy - 20 * SC, 40 * SC, 12 * SC); _i += 1; );
+) : (
+  fnt(1); gfx_set(0.62, 0.65, 0.72, 1); text_c("Da play: mide mientras suena", GX, GY, GW, GH);
+);
+fnt(4); acc(1); text_l("ACUMULADO", GX + 8 * SC, GY + 6 * SC, 14 * SC);
+gfx_set(0.80, 0.82, 0.88, 1); text_l("ULTIMOS 1.5 s", GX + 80 * SC, GY + 6 * SC, 14 * SC);
+gref_ok() ? ( gfx_set(0.62, 0.65, 0.72, 1); sprintf(#s, "REFERENCIA: %s", curve_name(slider2)); text_r(#s, GX, GY + 6 * SC, GW - 8 * SC, 14 * SC); );
+hit_add(GX, GY, GW, GH, 50);
+
+// ---- lados vs centro
+_sy = GY + GH + GAP; _sh = MSH;
+gfx_set(0.095, 0.105, 0.135, 1); gfx_rect(GX, _sy, GW, _sh, 1);
+// -30..+6 dB
+_y0 = _sy + _sh * (6 - 0) / 36; _y10 = _sy + _sh * (6 + 10) / 36;
+gfx_set(1, 1, 1, 0.10); gfx_line(GX, _y0, GX + GW - 1, _y0); gfx_set(1, 1, 1, 0.05); gfx_line(GX, _y10, GX + GW - 1, _y10);
+nfr > 0 ? (
+  _j = 0;
+  loop(N3,
+    _v = clamp(SM3[_j], -30, 6); _x0 = f2x(c3lo(_j)) + SC; _x1 = f2x(c3hi(_j)) - SC;
+    _hz = 20 * 2 ^ ((2 * _j + 1) / 6);
+    _hz < 120 && SM3[_j] > -10 ? st_rgb(SM3[_j] > -6 ? 2 : 1, 0.9) : gfx_set(0.55, 0.70, 1.0, 0.5);
+    _yy = _sy + _sh * (6 - _v) / 36; gfx_rect(_x0, _yy, max(_x1 - _x0, SC), _sy + _sh - _yy, 1);
+    _j += 1;
+  );
+);
+fnt(4); gfx_set(0.62, 0.65, 0.72, 1); text_l("LADOS vs CENTRO", GX + 8 * SC, _sy + 3 * SC, 12 * SC);
+fnt(2); gfx_set(0.50, 0.53, 0.60, 1); text_r("0", 0, _y0 - 7 * SC, GX - 6 * SC, 14 * SC); text_r("-10", 0, _y10 - 7 * SC, GX - 6 * SC, 14 * SC);
+hit_add(GX, _sy, GW, _sh, 51);
+
+// ---- paneles de abajo
+_py = _sy + _sh + GAP; _pw = floor((WW - 2 * MRG - GAP) * 0.5);
+// zonas
+panel(MRG, _py, _pw, BOTH, "ZONAS (DONDE SE PISA LA MEZCLA)");
+_rx = MRG + 10 * SC; _ry = _py + 26 * SC; _rw = _pw - 20 * SC; _rmax = _py + BOTH - 6 * SC; _nz = 0;
+!bands_ok ? (
+  fnt(1); gfx_set(0.62, 0.65, 0.72, 1); text_l(nfr > 0 ? "Midiendo... (unos segundos de play)" : "Da play a la cancion.", _rx, _ry, 18 * SC);
+) : (
+  // lo que sobra primero (de mas grave a mas agudo), despues lo que falta
+  gref_ok() ? (
+    _z = 0; loop(10, _s = sev(_z); _s > 0 ? ( sprintf(#w, "%s  %+.1f dB", zone_ex(_z), BDEV[_z]); who_zone(_z); zrow(_s, #w, #who); ); _z += 1; );
+  );
+  _i = 0;
+  loop(nres, _p = RESR + _i * 8; fmt_hz(#fz, _p[0]); note_name(#s, _p[0]);
+    sprintf(#w, "Resonancia en %s (%s), +%.1f dB sobre lo de alrededor", #fz, #s, _p[1]);
+    _p[3] >= 0 ? ( sprintf(#w2, "La pone %s (%d %%)", 200 + _p[3], floor(_p[4] * 100 + 0.5));
+                   _p[5] >= 0 && _p[6] > 0.15 ? ( sprintf(#t2, ", %s (%d %%)", 200 + _p[5], floor(_p[6] * 100 + 0.5)); strcat(#w2, #t2); );
+                   strcat(#w2, ". Si va y viene: Nube Resonance; si es fija: banda angosta de Nube EQ"); )
+               : strcpy(#w2, "Si va y viene: Nube Resonance; si es fija: una banda angosta de Nube EQ");
+    zrow(1, #w, #w2); _i += 1; );
+  low_sm > -10 ? ( sprintf(#w, "Graves abiertos: lados %.1f dB bajo el centro en 30-120 Hz", -low_sm);
+    zrow(low_sm > -6 ? 2 : 1, #w, "En mono (celular, club) el grave cambia: Nube Width con graves en mono"); );
+  c_n > srate * 10 ? (
+    corr < ref_corr - 0.25 ? ( sprintf(#w, "Correlacion %.2f (referencia %.2f): muy abierta", corr, ref_corr); zrow(1, #w, "Se pierde en mono: revisa anchos y efectos estereo"); );
+    corr > 0.98 ? zrow(1, "Casi mono (correlacion > 0.98)", "Todo al centro: abre algo los lados (Nube Width) para hacer espacio");
+  );
+  gref_ok() ? (
+    _z = 0; loop(10, _s = sev(_z); _s < 0 ? ( sprintf(#w, "%s  %+.1f dB", zone_def(_z), BDEV[_z]); zrow(3, #w, ""); ); _z += 1; );
+  );
+  _nz == 0 ? ( fnt(1); st_rgb(0, 1); text_l(gref_ok() ? "Todo dentro de la referencia." : "Sin referencia: solo resonancias y estereo.", _rx, _ry, 18 * SC); );
+);
+hit_add(MRG, _py, _pw, BOTH, 52);
+
+// choques
+_cx = MRG + _pw + GAP; _cw2 = WW - MRG - _cx;
+panel(_cx, _py, _cw2, BOTH, NT > 0 ? "CHOQUES (QUIEN PISA A QUIEN)" : "QUIEN PISA A QUIEN");
+_rx = _cx + 10 * SC; _ry = _py + 26 * SC; _rw = _cw2 - 20 * SC; _rmax = _py + BOTH - 6 * SC;
+hit_add(_cx, _py, _cw2, BOTH, 53);
+NT == 0 ? (
+  fnt(1); gfx_set(0.80, 0.82, 0.88, 1);
+  text_lw("Desde el master se ve DONDE sobra, no QUIEN lo pone.", _rx, _ry, _rw, 18 * SC); _ry += 24 * SC;
+  fnt(2); gfx_set(0.62, 0.65, 0.72, 1);
+  text_lw("1. Selecciona las pistas a revisar (hasta 16).", _rx, _ry, _rw, 16 * SC); _ry += 16 * SC;
+  text_lw("2. Corre la accion 'Nube Clash: Quien' (Acciones > Mostrar lista).", _rx, _ry, _rw, 16 * SC); _ry += 16 * SC;
+  text_lw("   Arma una pista oculta que recibe cada pista aparte y abre el analisis.", _rx, _ry, _rw, 16 * SC); _ry += 16 * SC;
+  text_lw("3. Da play. La misma accion otra vez lo desarma.", _rx, _ry, _rw, 16 * SC);
+) : !bands_ok ? (
+  fnt(1); gfx_set(0.62, 0.65, 0.72, 1); text_l(nfr > 0 ? "Midiendo..." : "Da play a la cancion.", _rx, _ry, 18 * SC);
+) : nclash == 0 ? (
+  fnt(1); st_rgb(0, 1); text_l("Ningun par de pistas se pisa de forma seguida.", _rx, _ry, 18 * SC);
+) : (
+  _i = 0;
+  while (_i < nclash && _ry + 30 * SC <= _rmax) (
+    _p = CLR + _i * 8; _a = _p[0]; _c = _p[1];
+    (sel_t < 0 || sel_t == _a || sel_t == _c) ? (
+      (sel_c == _i || hover_id == 100 + _i) ? ( gfx_set(0.16, 0.18, 0.23, 1); frect(_rx - 4 * SC, _ry - 2 * SC, _rw + 8 * SC, 34 * SC, 4 * SC); );
+      tcol(_a, 1); gfx_rect(_rx, _ry + 4 * SC, 8 * SC, 8 * SC, 1); tcol(_c, 1); gfx_rect(_rx + 4 * SC, _ry + 8 * SC, 8 * SC, 8 * SC, 1);
+      fmt_hz(#f1, c3lo(_p[5])); fmt_hz(#f2, c3hi(_p[6]));
+      sprintf(#w, "%s + %s   %s - %s   %d %% del tiempo", 200 + _a, 200 + _c, #f1, #f2, floor(_p[3] * 100 + 0.5));
+      fnt(6); gfx_set(0.90, 0.92, 0.96, 1); text_lw(#w, _rx + 18 * SC, _ry, _rw - 18 * SC, 16 * SC);
+      clash_tip(_p); fnt(2); gfx_set(0.62, 0.65, 0.72, 1);
+      abs(_p[4]) >= 1.5 ? ( sprintf(#w2, "%s %.1f dB debajo.  ", 200 + (_p[4] >= 0 ? _c : _a), abs(_p[4])); strcat(#w2, #sug); ) : strcpy(#w2, #sug);
+      text_lw(#w2, _rx + 18 * SC, _ry + 16 * SC, _rw - 18 * SC, 14 * SC);
+      hit_add(_rx - 4 * SC, _ry - 2 * SC, _rw + 8 * SC, 34 * SC, 100 + _i);
+      _ry += 36 * SC;
+    );
+    _i += 1;
+  );
+);
+
+// ---- tooltip sobre el espectro
+hover_id == 50 && nfr > 0 ? (
+  _f = x2f(_mx0); _b = clamp(floor(6 * log(_f / 20) / log(2)), 0, N6 - 1); _j = floor(_b / 2);
+  gfx_set(1, 1, 1, 0.25); gfx_line(_mx0, GY, _mx0, GY + GH - 1);
+  fmt_hz(#fz, _f); note_name(#s, _f); sprintf(#tt0, "%s  (%s)", #fz, #s);
+  sprintf(#tt1, "Mezcla %.1f dB", LT6M[_b]);
+  bands_ok && gref_ok() ? ( _z = 0; _f >= 30 && _f < 15000 ? ( while (_f >= gband_hi(_z)) ( _z += 1; ); sprintf(#t2, "   (%+.1f vs ref.)", BDEV[_z]); strcat(#tt1, #t2); ); );
+  _nl = 2; memset(hitmem + 1100, 0, 16);
+  // pistas mas fuertes en ese sexto
+  NT > 0 ? (
+    loop(min(NT, 5),
+      _bv = -1000; _bt = -1; _t = 0; loop(NT, LT6T[_t * N6 + _b] > _bv && !hitmem[1100 + _t] ? ( _bv = LT6T[_t * N6 + _b]; _bt = _t; ); _t += 1; );
+      _bt >= 0 && _bv > YMIN - 20 ? ( hitmem[1100 + _bt] = 1; hitmem[1120 + _nl] = _bt; sprintf(#t2, "%.1f dB", _bv - LT6M[_b]); hitmem[1140 + _nl] = _bv - LT6M[_b]; _nl += 1; );
+    );
+  );
+  _np = _nl;
+  // pares que chocan en ese tercio
+  _cn = 0;
+  NT > 0 && AUD[_j] >= 20 ? (
+    _a = 0; loop(NT, _c = _a + 1; loop(NT - 1 - _a, _fr = CLC[(_a * NTM + _c) * N3 + _j] / AUD[_j];
+      _fr >= 0.2 && _cn < 4 ? ( hitmem[1160 + _cn * 3] = _a; hitmem[1161 + _cn * 3] = _c; hitmem[1162 + _cn * 3] = _fr; _cn += 1; ); _c += 1; ); _a += 1; );
+  );
+  _tw = 260 * SC; _th = (2 + (_np - 2) + (_np > 2) + _cn + (_cn > 0)) * 15 * SC + 10 * SC;
+  _tx = _mx0 + 14 * SC; _tx + _tw > GX + GW ? _tx = _mx0 - 14 * SC - _tw; _ty = clamp(_my0 - _th * 0.5, GY, GY + GH - _th);
+  gfx_set(0.05, 0.055, 0.07, 0.94); frect(_tx, _ty, _tw, _th, 5 * SC);
+  _yy = _ty + 5 * SC; fnt(6); gfx_set(0.92, 0.93, 0.96, 1); text_l(#tt0, _tx + 8 * SC, _yy, 15 * SC); _yy += 15 * SC;
+  fnt(2); acc(1); text_l(#tt1, _tx + 8 * SC, _yy, 15 * SC); _yy += 15 * SC;
+  _np > 2 ? ( fnt(4); gfx_set(0.55, 0.58, 0.65, 1); text_l("PISTAS (dB vs LA MEZCLA)", _tx + 8 * SC, _yy, 15 * SC); _yy += 15 * SC; fnt(2); );
+  _i = 2; loop(_np - 2, _t = hitmem[1120 + _i]; tcol(_t, 1); gfx_rect(_tx + 8 * SC, _yy + 4 * SC, 8 * SC, 8 * SC, 1);
+    gfx_set(0.85, 0.87, 0.92, 1); text_lw(200 + _t, _tx + 22 * SC, _yy, 170 * SC, 15 * SC);
+    sprintf(#t2, "%+.1f dB", hitmem[1140 + _i]); text_r(#t2, _tx, _yy, _tw - 8 * SC, 15 * SC); _yy += 15 * SC; _i += 1; );
+  _cn > 0 ? ( fnt(4); st_rgb(1, 1); text_l("CHOCAN AQUI", _tx + 8 * SC, _yy, 15 * SC); _yy += 15 * SC; fnt(2);
+    _i = 0; loop(_cn, sprintf(#t2, "%s + %s", 200 + hitmem[1160 + _i * 3], 200 + hitmem[1161 + _i * 3]); gfx_set(0.85, 0.87, 0.92, 1); text_lw(#t2, _tx + 8 * SC, _yy, 190 * SC, 15 * SC);
+      sprintf(#t2, "%d %%", floor(hitmem[1162 + _i * 3] * 100 + 0.5)); text_r(#t2, _tx, _yy, _tw - 8 * SC, 15 * SC); _yy += 15 * SC; _i += 1; ); );
+);
+
+// ---- pie
+hint_for(hover_id);
+gfx_set(0.06, 0.065, 0.085, 1); gfx_rect(0, WH - FOOTH, WW, FOOTH, 1);
+fnt(2); gfx_set(0.70, 0.73, 0.80, 1); text_l(#hint, 12 * SC, WH - FOOTH, FOOTH);
