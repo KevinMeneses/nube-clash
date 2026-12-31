@@ -67,6 +67,11 @@ def main():
     hh = np.zeros(N); sos = signal.butter(4, 7000, btype="highpass", fs=SR, output="sos")
     hh = signal.sosfilt(sos, rng.standard_normal(N)) * env_hits(0.125, 0.02) * 0.25
     stems["Hats"] = stereo(0.6 * hh, hh)
+    # pares con fase conocida (cada par en su zona): invertida al 80 %, igual, sin relacion, y un kick contra un 808 que arranca al reves
+    q = norm_rms(bandnoise(250, 400), -26); stems["InvA"], stems["InvB"] = stereo(q), stereo(-0.8 * q)
+    q = norm_rms(bandnoise(1000, 2000), -30); stems["IguA"], stems["IguB"] = stereo(q), stereo(q)
+    stems["RuiA"], stems["RuiB"] = stereo(norm_rms(bandnoise(3000, 4000), -32)), stereo(norm_rms(bandnoise(3000, 4000), -32))
+    stems["KickF"] = stereo(0.4 * np.exp(-tk / 0.15) * np.sin(2 * np.pi * 50 * tk)); stems["BajoF"] = stereo(-0.35 * np.exp(-tk / 0.3) * np.sin(2 * np.pi * 50 * tk + 0.5))
     for k, x in stems.items():
         sf.write(OUT / f"{k}.wav", x, SR, subtype="FLOAT")
     mix = sum(stems[k].astype(np.float64) for k in ("808", "Kick", "Rhodes", "Pad", "Voz", "Hats"))

@@ -1,5 +1,5 @@
 -- Corre en un REAPER PROPIO (-newinst; lo lanza tests/captura.py): arma la mezcla de prueba y abre Nube Clash.
--- tests/out/demo_opts.txt = "quien" (seis pistas + accion Quien) o "mezcla" (mix.wav con Nube Clash en la pista).
+-- tests/out/demo_opts.txt = "quien" (seis pistas + accion Quien), "fase" (pares que se cancelan) o "mezcla" (mix.wav con Nube Clash en la pista).
 -- El fader del master va en -inf: no suena (los envios a la pista de analisis son de cada pista, no del master).
 local ROOT = debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$")
 local OUT = ROOT .. "/out"
@@ -10,6 +10,8 @@ NUBE_CLASH_TEST = true
 local Q = dofile(ROOT .. "/../Nube Clash - Quien.lua")
 -- colores de pista como los pondria un usuario (la de Hats sin color: toma uno de la paleta)
 local STEMS = {{"808", 230, 90, 80}, {"Kick", 240, 170, 60}, {"Rhodes", 90, 170, 250}, {"Pad", 170, 120, 240}, {"Voz principal", 120, 220, 140}, {"Hats"}}
+
+if MODE == "fase" then STEMS = {{"KickF"}, {"BajoF"}, {"InvA"}, {"InvB"}, {"IguA"}, {"IguB"}, {"RuiA"}, {"RuiB"}} end
 
 local function add_track(name, file, col)
   local i = reaper.CountTracks(0)

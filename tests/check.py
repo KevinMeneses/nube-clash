@@ -59,9 +59,15 @@ def check_vs_model(name, s, m, who):
             near(name, f"resonancia {i + 1} Hz", g.get(1101 + i * 8, 0), r["hz"], 0.5)
             chk(name, g.get(1101 + i * 8 + 3, -1) == r["who"], f"resonancia {i + 1} la pone {g.get(1104 + i * 8)}, modelo {r['who']}")
             near(name, f"resonancia {i + 1} parte", g.get(1101 + i * 8 + 4, 0), r["share"], 0.001)
+        ca = m["cancel"]
+        chk(name, int(g.get(1500, 0)) == len(ca), f"pares que se cancelan {g.get(1500, 0):.0f}, modelo {len(ca)}")
+        for i, c in enumerate(ca):
+            base = 1501 + i * 8
+            chk(name, tuple(g.get(base + k, 0) for k in range(3)) == (c["a"], c["b"], c["j"]), f"cancelacion {i + 1}: {[g.get(base + k, 0) for k in range(3)]}, modelo {c}")
+            near(name, f"cancelacion {i + 1} dB", g.get(base + 4, 0), c["db"], 0.02); near(name, f"cancelacion {i + 1} parte", g.get(base + 3, 0), c["frac"], 0.001)
         zs = m["zones"]
         for z in range(10):
-            for t in range(len(STEMS)): near(name, f"zona {z} pista {t}", g.get(1200 + z * 16 + t, 0), zs[z, t], 0.001)
+            for t in range(int(s[18])): near(name, f"zona {z} pista {t}", g.get(1200 + z * 16 + t, 0), zs[z, t], 0.001)
         for j in range(30): near(name, f"tercio {j} suena", g.get(1400 + j, 0), m["aud"][j], 0)
 
 
@@ -87,10 +93,18 @@ def run():
         print(f"{name}: resonancias", ", ".join(f"{r['hz']:.0f} Hz +{r['prom']:.1f} ({STEMS[r['who']]} {r['share'] * 100:.0f} %)" for r in m["res"]))
         chk(name, any({a, b} == {"Rhodes", "Pad"} and 180 <= f <= 800 for a, b, f in names), "no aparece Rhodes + Pad en 200-700 Hz")
         chk(name, any({a, b} == {"808" if name == "who" else "808", "Kick"} and f < 130 for a, b, f in names), "no aparece 808 + Kick en el grave")
+        chk(name, not m["cancel"], f"aviso falso de cancelacion {m['cancel']}")
         chk(name, any(abs(r["hz"] - 3000) < 60 and STEMS[r["who"]] == "Voz" and r["share"] > 0.8 for r in m["res"]), "no aparece la resonancia de 3 kHz de la Voz")
         top3 = STEMS[int(np.argmax(m["zones"][3]))]
         chk(name, top3 in ("Rhodes", "Pad"), f"250-500 Hz la pone {top3}")
         chk(name, STEMS[int(s[28]) - 1] == top3, f"lectura 250-500 {s[28]}")
+    if "fase" in cases:
+        s = cases["fase"]; F = ["KickF", "BajoF", "InvA", "InvB", "IguA", "IguB", "RuiA", "RuiB"]; sig = [load(x) for x in F]
+        m = model.analyze(sig, int(s[30]), ns=int(s[31])); check_vs_model("fase", s, m, True)
+        print("fase: se cancelan", ", ".join(f"{F[c['a']]}+{F[c['b']]} {20 * 2 ** ((2 * c['j'] + 1) / 6):.0f} Hz {c['db']:.1f} dB {c['frac'] * 100:.0f} %" for c in m["cancel"]))
+        chk("fase", sorted((F[c["a"]], F[c["b"]]) for c in m["cancel"]) == [("InvA", "InvB"), ("KickF", "BajoF")], "deben salir solo los dos pares que se restan")
+        near("fase", "invertida al 80 %", min((c["db"] for c in m["cancel"] if F[c["a"]] == "InvA"), default=0), 10 * np.log10(.04 / 1.64), 0.05)
+        near("fase", "iguales suman +3", m["pair_db"][4, 5, 17], 3.01, 0.02); chk("fase", abs(m["pair_db"][6, 7, 22]) < .4, f"sin relacion {m['pair_db'][6, 7, 22]:.2f}")
     # 808 abierto: el grave sale abierto solo en who_ancho
     if "who" in cases and "who_ancho" in cases:
         chk("ancho", cases["who"][17] < -40, f"graves lados/centro normal {cases['who'][17]:.1f}")

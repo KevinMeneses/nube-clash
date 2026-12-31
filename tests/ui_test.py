@@ -69,5 +69,18 @@ try:
     ui.shot(ui.OUT / "ui_t5_tooltip.png", wid)
 finally:
     ui.stop()
+# ---- pares que se cancelan: filas rojas arriba (38 px cada una), los choques siguen debajo
+wid = ui.start("fase")
+try:
+    time.sleep(10); nc = ui.param(19); fila = lambda y: (650, y)
+    ui.shot(ui.OUT / "ui_t6_cancelan.png", wid)
+    for i in range(2):
+        act(f"Cancelacion {i + 1}: marcar", lambda i=i: ui.click(*fila(488 + 38 * i)), ROW, 9 + i, reset=lambda: ui.set(ROW, 0))
+    ui.shot(ui.OUT / "ui_t7_cancelacion2.png", wid)
+    ui.set(ROW, 9); act("Cancelacion 1: soltar", lambda: ui.click(*fila(488)), ROW, 0, reset=lambda: ui.set(ROW, 9))
+    check("hay choques debajo", nc >= 1, f"{nc:g}")
+    act("Primer choque, debajo de las dos rojas", lambda: ui.click(*fila(488 + 76)), ROW, 1, reset=lambda: ui.set(ROW, 0))
+finally:
+    ui.stop()
 print(f"{fails} fallas, {lost} clics perdidos y repetidos")
 sys.exit(1 if fails else 0)
