@@ -102,9 +102,11 @@ def analyze(tracks, nfr, sr=48000, curve=0, ns=None):
     if who:
         LTT = np.zeros((nt, NBN)); EN3 = np.zeros((nt, N3)); AUD = np.zeros(N3)
         CLC = np.zeros((nt, nt, N3)); CLD = np.zeros((nt, nt, N3))
+        XE = np.zeros((nt, nt, 24)); XC = XE.copy(); XN = XE.copy(); XK = XE.copy()
         mono = [((x[:ns, 0] + x[:ns, 1]) * 0.5) for x in tracks]
         for st in starts:
             P = np.array([pw(x[st:st + NFT]) for x in mono]); LTT += P
+            Z = np.array([np.fft.rfft(x[st:st + NFT] * win) for x in mono]) * np.sqrt(2 / (NFT * s2w))
             P3 = np.stack([band6(P, 2 * j, B) + band6(P, 2 * j + 1, B) for j in range(N3)], axis=1)   # (nt, 30)
             EN3 += P3; tot = P3.sum(axis=0); ftot = tot.sum()
             if ftot <= 1e-9: continue
@@ -116,6 +118,9 @@ def analyze(tracks, nfr, sr=48000, curve=0, ns=None):
                     if not act[x]: continue
                     for y in range(x + 1, nt):
                         if act[y]:
+                            if j < 24:
+                                ks = slice(B[0][2 * j], max(B[1][2 * j + 1], B[0][2 * j] + 1)); e = (abs(Z[x, ks]) ** 2 + abs(Z[y, ks]) ** 2).sum(); c = 2 * (Z[x, ks] * Z[y, ks].conj()).real.sum()
+                                XE[x, y, j] += e; XC[x, y, j] += c; XN[x, y, j] += 1; XK[x, y, j] += c < -0.5 * e
                             d = 10 * np.log10(P3[x, j] / P3[y, j])
                             if abs(d) < 6: CLC[x, y, j] += 1; CLD[x, y, j] += d
     # resultados
@@ -171,6 +176,17 @@ def analyze(tracks, nfr, sr=48000, curve=0, ns=None):
                     cl.append({"a": x, "b": y, "j": bj, "frac": bf, "diff": CLD[x, y, bj] / max(CLC[x, y, bj], 1), "score": bs})
         cl.sort(key=lambda c: -c["score"])   # sort estable = mismo desempate que la insercion del JSFX
         out["clash"] = cl[:NCL]
+        db = 10 * np.log10(np.maximum(1 + XC / np.maximum(XE, 1e-300), 1e-4)); ca = []
+        for x in range(nt):
+            for y in range(x + 1, nt):
+                bs, bj = 0, -1
+                for j in range(24):
+                    q = XN[x, y, j]
+                    if AUD[j] >= 20 and q >= .1 * AUD[j] and q >= 40 and XK[x, y, j] >= .5 * q and db[x, y, j] <= -1.5:
+                        v = np.clip(1 + (LM3[j] - lmax) / 30, 0, 1) * min(-db[x, y, j], 12) * q / AUD[j]
+                        if v > bs: bs, bj = v, j
+                if bj >= 0 and bs >= .2: ca.append({"a": x, "b": y, "j": bj, "frac": XK[x, y, bj] / XN[x, y, bj], "db": db[x, y, bj], "score": bs})
+        ca.sort(key=lambda c: -c["score"]); out["cancel"] = ca[:3]; out["pair_db"] = db; out["pair_n"] = XN
         zs = np.zeros((10, nt))
         fc = 20 * 2 ** ((2 * np.arange(N3) + 1) / 6)
         for z in range(10):

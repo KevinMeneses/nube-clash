@@ -18,6 +18,7 @@ local STEMS_ANCHO = {"808ancho", "Kick", "Rhodes", "Pad", "Voz", "Hats"}
 local CASES = {
   {"who", "quien", STEMS, {}},
   {"who_ancho", "quien", STEMS_ANCHO, {}},
+  {"fase", "quien", {"KickF", "BajoF", "InvA", "InvB", "IguA", "IguB", "RuiA", "RuiB"}, {}},
   {"mix", "mezcla", {"mix"}, {}},
   {"mix_c3", "mezcla", {"mix"}, {[2] = 3}},
   {"silence", "mezcla", {"silence"}, {}},
@@ -84,7 +85,7 @@ for _, c in ipairs(CASES) do
     clear_project()
     if mode == "quien" then
       local tracks = {}
-      for i, s in ipairs(sigs) do tracks[i] = add_track(STEMS[i], s) end
+      for i, s in ipairs(sigs) do tracks[i] = add_track(name == "fase" and s or STEMS[i], s) end
       local an, fx, sess = Q.arm(0, tracks, FX)
       if not an then log("ERROR", name, fx) else
         for k, v in pairs(prm) do reaper.TrackFX_SetParam(an, fx, k - 1, v) end

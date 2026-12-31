@@ -12,7 +12,7 @@ resonances and wide low end (side vs mid). On the master everything arrives summ
 the included action **Nube Clash: Quien** takes the selected tracks (up to 16), builds a hidden analysis track with one
 post-fader send per track on its own channel pair, and Nube Clash then shows each track's curve in its color, who
 makes each zone, which pairs of tracks clash (where, how often, by how many dB) and what to try (Nube EQ, Nube Duck,
-Nube Resonance). Running the action again removes it. It never touches the audio. ~1 % CPU on the master, ~5 % with 16
+Nube Resonance), and which pairs **cancel each other** when summed (phase), to be fixed with Nube Fase. Running the action again removes it. It never touches the audio. ~1 % CPU on the master, ~5 % with 16
 tracks.
 
 **Install** — with [ReaPack](https://reapack.com): *Extensions → ReaPack → Import repositories*, paste
@@ -61,12 +61,23 @@ pista tiene que llegar por separado:
    - **choques**: pares de pistas que suenan fuerte en la misma zona al mismo tiempo (en la prueba: "Rhodes + Pad, alrededor de 718 Hz,
      77 % del tiempo, Rhodes 1.5 dB debajo") con una sugerencia: Nube Duck si una es la voz o si chocan en el grave, una
      banda de Nube EQ en la más baja si no,
-   - al pasar el mouse por el espectro: cada pista en esa frecuencia y qué pares chocan ahí.
+   - **pares que se cancelan** (en rojo, arriba de los choques): dos pistas que juntas suenan más bajo de lo que deberían,
+     con el rango y cuántos dB pierden, y cómo arreglarlo con [Nube Fase](https://github.com/KevinMeneses/nube-fase),
+   - al pasar el mouse por el espectro: cada pista en esa frecuencia, qué pares chocan y cuáles se cancelan ahí.
+
+![Un kick y un 808 que se cancelan](docs/cancelan.png)
+
 4. La misma acción otra vez **lo desarma** (borra la pista de análisis y sus envíos; tus pistas no cambian).
 
 Cómo se mide un choque: cada 85 ms (FFT de 8192), por tercio de octava. Una pista **pesa** en un tercio si está a menos
 de 10 dB del total de ese tercio; dos pistas **chocan** si las dos pesan y están a menos de 6 dB entre sí. Se cuenta qué
 parte del tiempo (en que ese tercio suena) pasa eso, y se ordena dándole más peso a las zonas fuertes de la mezcla.
+
+Cómo se mide una cancelación: en las mismas tramas, hasta 5 kHz y solo cuando las dos pistas pesan, se compara lo que
+suenan juntas con la suma de sus energías. 0 dB es lo normal, +3 dB es que se refuerzan del todo y negativo es que se
+restan. Avisa si pierden 1.5 dB o más, en al menos la mitad de las tramas en que coinciden (mínimo 40 tramas, unos 3.5 s
+sonando juntas). Dos sonidos sin relación a veces suman y a veces restan: en una canción real (16 pistas) todos los pares
+quedaron entre −0.9 y +1.0 dB, sin avisos. Se mide con cada pista en mono (L+R).
 
 ## Instalar
 
@@ -93,7 +104,7 @@ revisa lo que no se ve en los renders (EEL2 no distingue mayúsculas; la gráfic
 
 Señales (`tests/make_signals.py`): una mezcla sintética de seis pistas con choques conocidos (808 + Kick en el grave,
 Rhodes + Pad en 200–700 Hz, una voz con una resonancia de +12 dB en 3 kHz, hats a la derecha) y la misma con el 808
-abierto en estéreo. 329 comprobaciones, 0 fallas:
+abierto en estéreo, más cuatro pares con fase conocida. 498 comprobaciones, 0 fallas:
 
 - **Contra un modelo en numpy** del mismo algoritmo (`tests/model.py`), en modo mezcla y modo Quien: LUFS integrado,
   9 bandas, 2–5 kHz, correlación, graves lados/centro (±0.01 dB), resonancias (±0.5 Hz), la lista entera de choques
@@ -103,6 +114,9 @@ abierto en estéreo. 329 comprobaciones, 0 fallas:
 - **Lo que se espera**: aparecen Rhodes + Pad (718 Hz, 77 % del tiempo), 808 + Kick (57 Hz) y la resonancia de la Voz
   (2994 Hz, +8.8 dB, la pone la Voz al 100 %); 250–500 Hz lo pone el Rhodes; el grave abierto solo sale con el 808
   abierto (−43.5 → −3 dB).
+- **Cancelaciones**: una señal contra sí misma invertida al 80 % da −16.1 dB (lo que dice la cuenta), la misma señal en dos
+  pistas da +3 dB, dos ruidos sin relación ~0 dB, y un kick contra un bajo que arranca al revés −8 dB. Solo salen el
+  primero y el último; en las demás mezclas de prueba, ninguno.
 - **Mezcla = Quien**: lo que llega por los envíos mide igual que la mezcla en el master (±0.005 dB).
 - **Igual que Nube Meter** con la misma mezcla: bandas a menos de 0.15 dB, 2–5 kHz idéntico.
 - El audio pasa **sin cambios**; silencio sin avisos.
@@ -112,7 +126,7 @@ abierto en estéreo. 329 comprobaciones, 0 fallas:
 esa pista, menús de curva y exigencia, Capturar, Reiniciar, y capturas del tooltip. REAPER pierde algunos clics
 inyectados: se repiten volviendo al estado de antes. No mover el mouse mientras corre.
 
-CPU (renders de 60 s): 1.0 % de un núcleo en el master; modo Quien 2.2 % con 6 pistas y 4.8 % con 16.
+CPU (renders de 60 s): 1.0 % de un núcleo en el master; modo Quien 2.2 % con 6 pistas y 5.0 % con 16.
 
 Límites: el análisis es de lo que suena mientras das play (se reinicia al dar play); el modo Quien usa los niveles
 post-fader (si cambias faders, vuelve a dar play) y mide la suma de las pistas elegidas, no los efectos del master.
