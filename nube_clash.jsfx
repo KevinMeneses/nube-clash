@@ -985,7 +985,7 @@ NT == 0 ? (
   while (_i < ncan && _ry + 30 * SC <= _rmax) (
     _p = CNR + _i * 8; _a = _p[0]; _c = _p[1];
     (sel_t < 0 || sel_t == _a || sel_t == _c) ? (
-      gfx_set(0.26, 0.13, 0.15, sel_c == 8 + _i || hover_id == 108 + _i ? 1 : 0.6); frect(_rx - 4 * SC, _ry - 2 * SC, _rw + 8 * SC, 34 * SC, 4 * SC);
+      sel_c == 8 + _i || hover_id == 108 + _i ? gfx_set(0.26, 0.13, 0.15, 1) : gfx_set(0.19, 0.12, 0.145, 1); frect(_rx - 4 * SC, _ry - 2 * SC, _rw + 8 * SC, 34 * SC, 4 * SC);
       tcol(_a, 1); gfx_rect(_rx, _ry + 4 * SC, 8 * SC, 8 * SC, 1); tcol(_c, 1); gfx_rect(_rx + 4 * SC, _ry + 8 * SC, 8 * SC, 8 * SC, 1);
       fmt_hz(#f1, c3lo(_p[5])); fmt_hz(#f2, c3hi(_p[6]));
       _p[4] < -20 ? sprintf(#w, "%s + %s se cancelan   %s - %s   casi del todo", 200 + _a, 200 + _c, #f1, #f2) :

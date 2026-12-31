@@ -121,8 +121,8 @@ abierto en estéreo, más cuatro pares con fase conocida. 498 comprobaciones, 0 
 - **Igual que Nube Meter** con la misma mezcla: bandas a menos de 0.15 dB, 2–5 kHz idéntico.
 - El audio pasa **sin cambios**; silencio sin avisos.
 
-**Con el mouse** (`tests/ui_test.py`, REAPER propio, mezcla de prueba sonando con el master en −inf): 20 comprobaciones,
-0 fallas: leyenda (cada pista y volver a todas), marcar y soltar choques, con una pista elegida las filas son las de
+**Con el mouse** (`tests/ui_test.py`, REAPER propio, mezcla de prueba sonando con el master en −inf): 25 comprobaciones,
+0 fallas: leyenda (cada pista y volver a todas), marcar y soltar choques y cancelaciones, con una pista elegida las filas son las de
 esa pista, menús de curva y exigencia, Capturar, Reiniciar, y capturas del tooltip. REAPER pierde algunos clics
 inyectados: se repiten volviendo al estado de antes. No mover el mouse mientras corre.
 
